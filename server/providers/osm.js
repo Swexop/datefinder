@@ -104,16 +104,18 @@ const GEOAPIFY_CATEGORIES = {
   restaurant: 'catering.restaurant',
   bar: 'catering.bar,catering.pub',
   museum: 'entertainment.museum',
-  patisserie: 'commercial.food_and_drink.bakery,commercial.food_and_drink.confectionery',
+  patisserie:
+    'commercial.food_and_drink.bakery,commercial.food_and_drink.confectionery,catering.cafe.dessert,catering.cafe.cake',
   scenic: 'tourism.attraction.viewpoint,leisure.park',
-  romantic: 'catering.restaurant,catering.cafe,tourism.attraction.viewpoint',
+  romantic: 'catering.restaurant,catering.cafe,catering.bar',
+  viewpoint: 'tourism.attraction.viewpoint',
 };
 
-async function geoapifyPlaces(origin, category) {
+async function geoapifyPlaces(origin, category, radius = RADIUS_M) {
   const res = await axios.get('https://api.geoapify.com/v2/places', {
     params: {
       categories: GEOAPIFY_CATEGORIES[category] || GEOAPIFY_CATEGORIES.cafe,
-      filter: `circle:${origin.lng},${origin.lat},${RADIUS_M}`,
+      filter: `circle:${origin.lng},${origin.lat},${radius}`,
       bias: `proximity:${origin.lng},${origin.lat}`,
       limit: 60,
       lang: 'tr',
@@ -146,7 +148,8 @@ const OVERPASS_FILTERS = {
   museum: ['["tourism"~"^(museum|gallery)$"]["name"]'],
   patisserie: ['["shop"~"^(pastry|bakery|confectionery)$"]["name"]', '["cuisine"~"dessert|cake|baklava"]["name"]'],
   scenic: ['["tourism"="viewpoint"]', '["leisure"="park"]["name"]'],
-  romantic: ['["amenity"~"^(restaurant|cafe)$"]["outdoor_seating"="yes"]["name"]', '["tourism"="viewpoint"]'],
+  romantic: ['["amenity"~"^(restaurant|cafe|bar)$"]["name"]'],
+  viewpoint: ['["tourism"="viewpoint"]'],
 };
 
 // Sunucular sık sık yoğun oluyor; sırayla ve birkaç tur denenir.
@@ -182,9 +185,9 @@ async function runOverpass(query) {
   );
 }
 
-async function overpassPlaces(origin, category) {
+async function overpassPlaces(origin, category, radius = RADIUS_M) {
   const filters = OVERPASS_FILTERS[category] || OVERPASS_FILTERS.cafe;
-  const around = `(around:${RADIUS_M},${origin.lat},${origin.lng})`;
+  const around = `(around:${radius},${origin.lat},${origin.lng})`;
   const query = `[out:json][timeout:25];(${filters.map((f) => `nwr${around}${f};`).join('')});out center 80;`;
   const elements = await runOverpass(query);
 
@@ -215,6 +218,81 @@ function buildAddress(tags) {
   return [area, street].filter(Boolean).join(', ');
 }
 
+// ---------------------------------------------------------------- Sonuç kalitesi
+// OSM etiketleri gevşek: kokoreççiler "kafe", ekmek fırınları "pastane", halı dükkânları "müze"
+// olarak işaretlenmiş olabiliyor. Her kategori için açıkça yanlış olanları ayıklar.
+
+const lower = (s) => (s || '').toLocaleLowerCase('tr-TR');
+// Kiril, Arap, Japon/Çin harfli adlar genelde turistlerin eklediği kopya ya da anlamsız kayıtlar.
+const FOREIGN_SCRIPT = /[\u0400-\u04FF\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF]/;
+
+const MEAL_WORDS = /kokoreç|kokorec|dürüm|durum|balık|balik|fish|kebap|kebab|köfte|kofte|mantı|manti|döner|doner|lahmacun|pide|çorba|corba|iskender|künefe|kunefe/;
+const MEAL_CUISINE = /kebab|kokore|fish|seafood|burger|chicken|pizza|lahmacun|pide|soup/;
+const SWEET_WORDS = /pastane|patisserie|pâtisserie|pasta|tatlı|tatli|baklava|profiterol|ekler|çikolata|cikolata|chocolat|waffle|donut|doughnut|cookie|croissant|kurabiye|muhallebi|güllüoğlu|gulluoglu|künefe|kunefe/;
+const BREAD_WORDS = /fırın|firin|ekmek|simit|börek|borek|pide|lahmacun|yufka|unlu mamul|bread/;
+const NOT_A_SWEET_SHOP = /kuruyemi|pazar|bazaar|store|candy|turkish delight|lokum/;
+const NOT_A_MUSEUM = /rug|kilim|carpet|halı|bazaar|çarşı|carsi|kapali carsi|pasta|restaurant|restoran/;
+const CHAINS = /starbucks|espressolab|kahve dünyası|kahve dunyasi|mado|simit sarayı|simit sarayi|caribou|costa|tchibo|gloria jean|caffè nero|caffe nero|burger king|mcdonald|kfc|popeyes|domino|pizza hut|little caesars|walter's|arbys|arby's/;
+const STREET_FOOD = /kokoreç|kokorec|dürüm|durum|wrap|döner|doner|kebap|kebab|lahmacun|pide|çorba|corba|iskender|köfte|kofte|balık ekmek|balik ekmek|burger|tantuni|midye/;
+const STREET_FOOD_CUISINE = /kebab|kokore|burger|chicken|pizza|fast_food|sandwich|soup/;
+const ROMANTIC_CUISINE = /fine_dining|mediterranean|italian|french|seafood|fish|greek|wine|tapas/;
+const ROMANTIC_WORDS = /meyhane|şarap|sarap|wine|teras|terrace|roof|bistro|balık|balik|fish|garden|bahçe|bahce|jazz|deniz|sea/;
+const NOT_A_SCENIC_PARK = /çocuk|cocuk|oyun|playground|spor|belediye|merkezi/;
+
+function fitsCategory(category, tags) {
+  const name = lower(tags.name);
+  const cuisine = lower(tags.cuisine);
+  if (tags.name && FOREIGN_SCRIPT.test(tags.name)) return false;
+
+  switch (category) {
+    case 'cafe':
+      if (MEAL_WORDS.test(name) || BREAD_WORDS.test(name)) return false;
+      return /coffee_shop|cafe|cake|dessert/.test(cuisine) || !MEAL_CUISINE.test(cuisine);
+    case 'patisserie': {
+      if (NOT_A_SWEET_SHOP.test(name)) return false;
+      const sweet = SWEET_WORDS.test(name) || /cake|dessert|pastry|baklava/.test(cuisine);
+      if (BREAD_WORDS.test(name) && !sweet) return false;
+      if (tags.shop === 'pastry' || tags.shop === 'confectionery' || tags.amenity === 'cafe') return true;
+      return sweet; // shop=bakery: sadece tatlı/pasta satan fırınlar
+    }
+    case 'museum':
+      if (tags.amenity === 'restaurant' || tags.amenity === 'cafe') return false;
+      if (tags.shop && tags.shop !== 'art') return false;
+      return !NOT_A_MUSEUM.test(name);
+    case 'romantic': {
+      // Seyir noktaları ayrı sorguyla gelir. Yeme-içme yerlerinde zincirler ve ayaküstü yerler elenir;
+      // kalanlardan romantik bir işareti olanlar seçilir: açık hava, deniz ürünleri, meyhane, teras…
+      if (tags.tourism === 'viewpoint') return true;
+      if (tags.shop || tags.brand || tags['brand:wikidata'] || CHAINS.test(name)) return false;
+      if (STREET_FOOD.test(name) || STREET_FOOD_CUISINE.test(cuisine) || BREAD_WORDS.test(name)) return false;
+      return (
+        tags.outdoor_seating === 'yes' ||
+        ROMANTIC_CUISINE.test(cuisine) ||
+        ROMANTIC_WORDS.test(name)
+      );
+    }
+    case 'scenic':
+      if (tags.leisure === 'park' || tags.leisure === 'garden') return Boolean(tags.name) && !NOT_A_SCENIC_PARK.test(name);
+      return true;
+    default:
+      return true;
+  }
+}
+
+// Aynı yer iki kez girilmiş olabiliyor (ör. iki "Masumiyet Müzesi"); 150 m içinde aynı ad ya da
+// iki isimsiz seyir noktası varsa yakın olanı kalır. Liste uzaklığa göre sıralı gelmeli.
+function dedupe(places) {
+  const kept = [];
+  for (const p of places) {
+    const key = p.hasName ? lower(p.name) : `isimsiz-${p.kind}`;
+    const dup = kept.some(
+      (k) => (k.hasName ? lower(k.name) : `isimsiz-${k.kind}`) === key && distanceMeters(k.geometry.location, p.geometry.location) < 150
+    );
+    if (!dup) kept.push(p);
+  }
+  return kept;
+}
+
 // ---------------------------------------------------------------- Ortak
 
 const FALLBACK_NAMES = { viewpoint: 'Seyir noktası', park: 'Park' };
@@ -239,22 +317,40 @@ function toPlace(origin, item) {
   };
 }
 
-async function searchPlaces(location, category) {
-  const origin = await geocode(location);
-  const items = await cached(`places:${backend()}:${origin.lat},${origin.lng}:${category}`, () =>
-    GEOAPIFY_KEY ? geoapifyPlaces(origin, category) : overpassPlaces(origin, category)
+// Az sonuç çıkarsa (ör. Kadıköy'de müze) arama alanı bir kez genişletilir.
+const WIDE_RADIUS_M = 3000;
+const ENOUGH_RESULTS = 8;
+
+async function findPlaces(origin, category, radius) {
+  const items = await cached(`places:${backend()}:${origin.lat},${origin.lng}:${category}:${radius}`, () =>
+    GEOAPIFY_KEY ? geoapifyPlaces(origin, category, radius) : overpassPlaces(origin, category, radius)
   );
 
-  // İsimsiz kafe/restoran işe yaramaz; isimsiz seyir noktası ve park ise yine de gidilebilecek yerler.
+  // İsimsiz kafe/restoran işe yaramaz; isimsiz seyir noktası ise yine de gidilebilecek bir yer.
   let results = items
+    .filter((item) => fitsCategory(category, item.tags))
     .map((item) => toPlace(origin, item))
-    .filter((p) => p && (p.hasName || p.kind === 'viewpoint' || p.kind === 'park'));
-  if (category === 'romantic') {
-    // Geoapify tüm kafe/restoranları döndürür; açık havada oturma alanı olanlar ve seyir noktaları kalsın.
-    results = results.filter((p) => p.outdoor_seating || p.kind === 'viewpoint');
-  }
+    .filter((p) => p && (p.hasName || p.kind === 'viewpoint'));
   results.sort((a, b) => a.distance_m - b.distance_m);
+  return dedupe(results);
+}
 
+// "Romantik": açık havada oturulabilen kafe/restoranlar ve seyir noktaları ayrı ayrı aranıp birleştirilir;
+// tek sorguda en yakın 60 sonucu restoranlar doldurup seyir noktalarını dışarıda bırakıyordu.
+async function findCategory(origin, category, radius) {
+  if (category !== 'romantic') return findPlaces(origin, category, radius);
+  const [dining, views] = await Promise.all([
+    findPlaces(origin, 'romantic', radius),
+    findPlaces(origin, 'viewpoint', radius),
+  ]);
+  // Seyir noktaları listeyi doldurmasın: en yakın 6 tanesi yeter.
+  return dedupe([...dining, ...views.slice(0, 6)].sort((a, b) => a.distance_m - b.distance_m));
+}
+
+async function searchPlaces(location, category) {
+  const origin = await geocode(location);
+  let results = await findCategory(origin, category, RADIUS_M);
+  if (results.length < ENOUGH_RESULTS) results = await findCategory(origin, category, WIDE_RADIUS_M);
   return { origin, results: results.slice(0, MAX_RESULTS) };
 }
 
