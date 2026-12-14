@@ -5,10 +5,17 @@ const api = axios.create({
   baseURL: process.env.API_URL || "http://localhost:4000",
 });
 
-// Puan ve yorum filtreleri istemcide uygulanıyor; değiştirince yeniden arama gerekmez.
-export async function searchPlaces({ location, category }) {
-  const res = await api.post("/api/search", { location, category });
-  return res.data.results || [];
+// Hangi veri kaynaklarının sunucuda ayarlı olduğu.
+export async function getProviders() {
+  const res = await api.get("/api/providers");
+  return res.data;
+}
+
+// source: "google" | "osm". Puan ve yorum filtreleri istemcide uygulanıyor.
+// Dönüş: { source, origin: { lat, lng, label }, results }
+export async function searchPlaces({ location, category, source }) {
+  const res = await api.post("/api/search", { location, category, source });
+  return res.data;
 }
 
 export async function getSavedRoutes() {
@@ -34,4 +41,9 @@ export async function analyzePlace(placeId) {
 export function errorMessage(err, fallback) {
   if (!err.response) return "Sunucuya ulaşılamıyor. Sunucunun çalıştığından emin ol.";
   return err.response.data?.error || fallback;
+}
+
+// Sunucunun hata kodu (ör. GOOGLE_UNAVAILABLE), yoksa null.
+export function errorCode(err) {
+  return err.response?.data?.code || null;
 }

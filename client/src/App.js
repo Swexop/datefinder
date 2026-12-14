@@ -9,17 +9,29 @@ import Collections from "./components/Collections.js";
 const SORTERS = {
   rating: (a, b) => (b.rating || 0) - (a.rating || 0),
   reviews: (a, b) => (b.user_ratings_total || 0) - (a.user_ratings_total || 0),
+  distance: (a, b) => (a.distance_m ?? Infinity) - (b.distance_m ?? Infinity),
 };
 
 const SUGGESTED_DISTRICTS = ["Karaköy", "Moda", "Kuzguncuk", "Bebek"];
+const SOURCE_STORAGE_KEY = "datefinder.source";
+
+function readStoredSource() {
+  try {
+    return localStorage.getItem(SOURCE_STORAGE_KEY) === "osm" ? "osm" : "google";
+  } catch {
+    return "google";
+  }
+}
 
 export default function App() {
   const [filters, setFilters] = useState({ location: "", category: "cafe", minRating: 0, minReviews: 0 });
+  const [source, setSource] = useState(readStoredSource); // "google" | "osm"
+  const [providers, setProviders] = useState(null); // sunucuda hangi kaynaklar ayarlı
   const [sortOption, setSortOption] = useState("rating");
   const [results, setResults] = useState([]);
-  const [lastSearch, setLastSearch] = useState(null); // { location, category }
+  const [lastSearch, setLastSearch] = useState(null); // { location, label, category, source }
   const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState("");
+  const [searchError, setSearchError] = useState(null); // { text, offerOsm }
   const [analyzing, setAnalyzing] = useState({}); // { placeId: true/false }
 
   const [route, setRoute] = useState([]);
@@ -34,42 +46,71 @@ export default function App() {
   const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.place_id)), [favorites]);
 
   // Filtre ve sıralama istemcide: değiştirince yeniden arama gerekmez.
-  const visibleResults = useMemo(
-    () =>
-      results
-        .filter((p) => (p.rating || 0) >= filters.minRating && (p.user_ratings_total || 0) >= filters.minReviews)
-        .sort(SORTERS[sortOption]),
-    [results, filters.minRating, filters.minReviews, sortOption]
-  );
+  // OpenStreetMap'te puan/yorum olmadığı için o sonuçlar sadece uzaklığa göre sıralanır.
+  const resultsFromGoogle = lastSearch?.source === "google";
+  const visibleResults = useMemo(() => {
+    if (!resultsFromGoogle) return [...results].sort(SORTERS.distance);
+    return results
+      .filter((p) => (p.rating || 0) >= filters.minRating && (p.user_ratings_total || 0) >= filters.minReviews)
+      .sort(SORTERS[sortOption]);
+  }, [results, resultsFromGoogle, filters.minRating, filters.minReviews, sortOption]);
+
+  function changeSource(next) {
+    setSource(next);
+    try {
+      localStorage.setItem(SOURCE_STORAGE_KEY, next);
+    } catch {
+      // gizli sekmede localStorage kapalı olabilir; seçim bu oturumda geçerli kalır
+    }
+  }
 
   async function refreshSavedRoutes() {
     try {
       setSavedRoutes(await api.getSavedRoutes());
     } catch (err) {
-      console.error(err);
+      console.warn(err);
     }
   }
 
   useEffect(() => {
     refreshSavedRoutes();
+    api
+      .getProviders()
+      .then((p) => {
+        setProviders(p);
+        if (!p.google) changeSource("osm"); // Google anahtarı yoksa tek seçenek OSM
+      })
+      .catch((err) => console.warn(err));
   }, []);
 
-  async function handleSearch(location = filters.location) {
+  async function handleSearch(location = filters.location, searchSource = source) {
     const query = location.trim();
     if (!query) return;
     setSearching(true);
-    setSearchError("");
+    setSearchError(null);
     try {
-      setResults(await api.searchPlaces({ location: query, category: filters.category }));
-      setLastSearch({ location: query, category: filters.category });
+      const data = await api.searchPlaces({ location: query, category: filters.category, source: searchSource });
+      setResults(data.results || []);
+      setLastSearch({
+        location: query,
+        label: data.origin?.label,
+        category: filters.category,
+        source: searchSource,
+      });
     } catch (err) {
-      console.error(err);
-      setSearchError(
-        `Arama yapılamadı. ${api.errorMessage(err, "Sunucu bir hata döndürdü.")}`
-      );
+      console.warn(err);
+      setSearchError({
+        text: api.errorMessage(err, "Arama sırasında sunucu bir hata döndürdü."),
+        offerOsm: searchSource === "google" && api.errorCode(err) === "GOOGLE_UNAVAILABLE",
+      });
     } finally {
       setSearching(false);
     }
+  }
+
+  function retryWithOsm() {
+    changeSource("osm");
+    handleSearch(filters.location, "osm");
   }
 
   function searchSuggested(district) {
@@ -109,7 +150,7 @@ export default function App() {
         refreshSavedRoutes();
       }
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       setRouteMessage({ type: "error", text: `Rota kaydedilemedi. ${api.errorMessage(err, "")}`.trim() });
     } finally {
       setSaving(false);
@@ -128,7 +169,7 @@ export default function App() {
       await api.deleteRoute(saved.id);
       refreshSavedRoutes();
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       setRouteMessage({ type: "error", text: "Rota silinemedi." });
     }
   }
@@ -147,7 +188,7 @@ export default function App() {
         patchResult(place.place_id, { analysis: data.analysis, price_level: data.place.price_level });
       }
     } catch (err) {
-      console.error(err);
+      console.warn(err);
       patchResult(place.place_id, { analysisError: `Yorumlar özetlenemedi. ${api.errorMessage(err, "")}`.trim() });
     } finally {
       setAnalyzing((prev) => ({ ...prev, [place.place_id]: false }));
@@ -171,6 +212,9 @@ export default function App() {
             <SearchPanel
               filters={filters}
               onChange={setFilters}
+              source={source}
+              onSourceChange={changeSource}
+              providers={providers}
               sortOption={sortOption}
               onSortChange={setSortOption}
               onSearch={() => handleSearch()}
@@ -179,9 +223,18 @@ export default function App() {
 
             <section aria-label="Sonuçlar" aria-busy={searching} className="mt-10">
               {searchError && (
-                <p role="alert" className="mb-6 border-l-2 border-nar pl-4 text-nar-dark">
-                  {searchError}
-                </p>
+                <div role="alert" className="mb-6 border-l-2 border-nar pl-4">
+                  <p className="text-nar-dark">Arama yapılamadı. {searchError.text}</p>
+                  {searchError.offerOsm && (
+                    <button
+                      type="button"
+                      onClick={retryWithOsm}
+                      className="mt-2 px-4 py-1.5 rounded-full text-sm font-semibold border-2 border-bogaz text-bogaz hover:bg-bogaz hover:text-white"
+                    >
+                      OpenStreetMap ile ara
+                    </button>
+                  )}
+                </div>
               )}
 
               {!lastSearch && !searchError && (
@@ -205,9 +258,24 @@ export default function App() {
               {lastSearch && (
                 <>
                   <h2 className="text-sm text-ink/60">
-                    {lastSearch.location} çevresinde {visibleResults.length} {categoryNoun}
+                    {lastSearch.label || lastSearch.location} çevresinde {visibleResults.length} {categoryNoun}
                     {results.length !== visibleResults.length && ` (filtreler ${results.length - visibleResults.length} mekânı gizliyor)`}
+                    {!resultsFromGoogle && ", yakından uzağa"}
                   </h2>
+                  {!resultsFromGoogle && (
+                    <p className="text-xs text-ink/50 mt-1">
+                      Veriler ©{" "}
+                      <a
+                        href="https://www.openstreetmap.org/copyright"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline"
+                      >
+                        OpenStreetMap katkıcıları
+                      </a>
+                      . Puan ve yorum bilgisi yok.
+                    </p>
+                  )}
                   {visibleResults.length === 0 ? (
                     <p className="mt-4 text-ink/70">
                       {results.length === 0

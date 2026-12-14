@@ -1,6 +1,17 @@
 import React from "react";
 
 const numberFormat = new Intl.NumberFormat("tr-TR");
+const kmFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
+
+// OSM açılış saatlerindeki gün kısaltmalarını Türkçeye çevirir: "Mo-Su 08:00-23:00" -> "Pzt-Paz 08:00-23:00"
+const OSM_DAYS = { Mo: "Pzt", Tu: "Sal", We: "Çar", Th: "Per", Fr: "Cum", Sa: "Cmt", Su: "Paz", PH: "Resmî tatil", off: "kapalı" };
+function formatOsmHours(text) {
+  return text.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH|off)\b/g, (d) => OSM_DAYS[d]).replace(/;\s*/g, "; ");
+}
+
+function formatDistance(m) {
+  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${kmFormat.format(m / 1000)} km`;
+}
 
 function HeartIcon({ filled }) {
   return (
@@ -56,6 +67,8 @@ function Analysis({ analysis }) {
 
 export default function PlaceCard({ place, isFavorite, inRoute, onToggleFavorite, onAddToRoute, onAnalyze, analyzing }) {
   const openNow = place.opening_hours?.open_now;
+  // Eski kayıtlarda source alanı yok; onlar Google'dan geliyordu.
+  const isGoogle = (place.source || "google") === "google";
 
   return (
     <li className="py-5">
@@ -64,11 +77,31 @@ export default function PlaceCard({ place, isFavorite, inRoute, onToggleFavorite
           <h3 className="text-lg font-semibold leading-snug">{place.name}</h3>
           <p className="text-sm text-ink/60">{place.address}</p>
           <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-            <span>
-              <span className="text-lamp" aria-hidden="true">★ </span>
-              <span className="font-semibold">{place.rating ? place.rating.toLocaleString("tr-TR") : "Puan yok"}</span>
-            </span>
-            <span className="text-ink/70">{numberFormat.format(place.user_ratings_total || 0)} yorum</span>
+            {isGoogle && (
+              <>
+                <span>
+                  <span className="text-lamp" aria-hidden="true">★ </span>
+                  <span className="font-semibold">{place.rating ? place.rating.toLocaleString("tr-TR") : "Puan yok"}</span>
+                </span>
+                <span className="text-ink/70">{numberFormat.format(place.user_ratings_total || 0)} yorum</span>
+              </>
+            )}
+            {place.distance_m != null && <span className="text-ink/70">{formatDistance(place.distance_m)}</span>}
+            {place.opening_hours_text && (
+              <span className="text-ink/70" title="OpenStreetMap'teki açılış saatleri">
+                {formatOsmHours(place.opening_hours_text)}
+              </span>
+            )}
+            {place.website && (
+              <a
+                href={place.website.startsWith("http") ? place.website : `https://${place.website}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-bogaz hover:underline"
+              >
+                Web sitesi
+              </a>
+            )}
             {place.price_level > 0 && (
               <span className="text-ink/70" aria-label={`Fiyat seviyesi ${place.price_level}/4`}>
                 {"₺".repeat(place.price_level)}
@@ -99,7 +132,7 @@ export default function PlaceCard({ place, isFavorite, inRoute, onToggleFavorite
         >
           {inRoute ? "Rotada" : "Rotaya ekle"}
         </button>
-        {!place.analysis && (
+        {isGoogle && !place.analysis && (
           <button
             type="button"
             onClick={() => onAnalyze(place)}

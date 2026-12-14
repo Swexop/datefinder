@@ -14,11 +14,16 @@ const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN || 'http://localhost:1234,http
 app.use(cors({ origin: CLIENT_ORIGINS }));
 app.use(express.json({ limit: '100kb' }));
 
-const KEY = process.env.GOOGLE_API_KEY;
+// .env yüklendikten sonra gelmeli: sağlayıcılar anahtarları yüklenirken okur.
+const google = require('./providers/google');
+const osm = require('./providers/osm');
+
 const OPENAI_KEY = process.env.OPENAI_KEY;
 
-if (!KEY) console.warn('WARNING: GOOGLE_API_KEY not set — some endpoints will fail');
-if (!OPENAI_KEY) console.warn('WARNING: OPENAI_KEY not set — AI features will fail');
+if (!google.isConfigured()) console.warn('UYARI: GOOGLE_API_KEY yok; sadece OpenStreetMap ile arama yapılabilir');
+if (!OPENAI_KEY) console.warn('UYARI: OPENAI_KEY yok; yorum özetleri çalışmaz');
+
+const PROVIDERS = { google, osm };
 
 const ROUTES_FILE = path.join(__dirname, 'data', 'routes.json');
 
@@ -35,64 +40,39 @@ async function writeRoutes(routes) {
   await fs.outputJson(ROUTES_FILE, routes, { spaces: 2 });
 }
 
-// Helper: Geocode
-async function geocode(location) {
-  const res = await axios.get('https://maps.googleapis.com/maps/api/geocode/json', {
-    params: { address: location, key: KEY },
-  });
-  if (!res.data.results || res.data.status !== 'OK') {
-    throw new Error(`Geocode başarısız: ${res.data.status} ${res.data.error_message || ''}`.trim());
+// Sağlayıcı hatalarını istemcinin gösterebileceği biçimde döndürür.
+function sendError(res, err, fallback) {
+  if (err.code || err.status) {
+    return res.status(err.status || 502).json({ success: false, error: err.message, code: err.code });
   }
-  return res.data.results[0].geometry.location;
+  console.error(err);
+  return res.status(500).json({ success: false, error: fallback });
 }
 
-// Helper: Nearby search
-async function nearbySearch(lat, lng, keyword, type, radius = 3000) {
-  const res = await axios.get('https://maps.googleapis.com/maps/api/place/nearbysearch/json', {
-    params: { key: KEY, location: `${lat},${lng}`, radius, type, keyword, language: 'tr' },
+// --- HANGİ KAYNAKLAR KULLANILABİLİR ---
+app.get('/api/providers', (req, res) => {
+  res.json({
+    google: google.isConfigured(),
+    osm: true,
+    osmBackend: osm.backend(), // 'geoapify' (anahtarlı, güvenilir) ya da 'overpass' (anahtarsız)
+    reviewSummaries: google.isConfigured() && Boolean(OPENAI_KEY),
   });
-  return res.data.results || [];
-}
+});
 
 // --- SEARCH ---
-app.post("/api/search", async (req, res) => {
+app.post('/api/search', async (req, res) => {
+  const { location, category, source = 'google' } = req.body || {};
+  if (!location || typeof location !== 'string' || location.length > 120) {
+    return res.status(400).json({ error: 'location gerekli' });
+  }
+  const provider = PROVIDERS[source];
+  if (!provider) return res.status(400).json({ error: 'geçersiz kaynak' });
+
   try {
-    const { location, category, minRating = 0, minReviews = 0 } = req.body;
-    if (!location) return res.status(400).json({ error: "location gerekli" });
-    if (!KEY) return res.status(500).json({ error: "GOOGLE_API_KEY eksik" });
-
-    const { lat, lng } = await geocode(location);
-
-    const mapping = {
-      cafe: { type: "cafe" },
-      restaurant: { type: "restaurant" },
-      bar: { type: "bar" },
-      museum: { type: "museum" },
-      patisserie: { keyword: "patisserie|bakery|dessert" },
-      scenic: { keyword: "view|seaside|panorama|lookout" },
-      romantic: { keyword: "romantic|cozy|intimate" },
-    };
-    const mapEntry = mapping[category] || {};
-    const placesRaw = await nearbySearch(lat, lng, mapEntry.keyword, mapEntry.type);
-
-    const places = placesRaw.map((p) => ({
-      place_id: p.place_id,
-      name: p.name,
-      address: p.vicinity,
-      rating: p.rating || 0,
-      user_ratings_total: p.user_ratings_total || 0,
-      geometry: p.geometry,
-      opening_hours: p.opening_hours || null,
-    }));
-
-    const filtered = places
-      .filter(p => p.rating >= minRating && p.user_ratings_total >= minReviews)
-      .sort((a, b) => (b.rating || 0) - (a.rating || 0));
-
-    res.json({ origin: { lat, lng }, results: filtered.slice(0, 20) });
+    const { origin, results } = await provider.searchPlaces(location.trim(), category);
+    res.json({ source, origin, results });
   } catch (err) {
-    console.error(err.message || err);
-    res.status(500).json({ error: err.message || "server error" });
+    sendError(res, err, 'Arama sırasında sunucu hatası oluştu.');
   }
 });
 
@@ -145,27 +125,7 @@ app.delete("/api/routes/:id", async (req, res) => {
   }
 });
 
-// --- PLACE ANALYZE (Fiyat ve Yapay Zeka Yorum Analizi) ---
-async function getPlaceDetails(placeId) {
-  const fields = [
-    'price_level',
-    'rating',
-    'user_ratings_total',
-    'reviews',
-    'website',
-    'formatted_address',
-    'name',
-    'geometry',
-  ].join(',');
-
-  const res = await axios.get('https://maps.googleapis.com/maps/api/place/details/json', {
-    params: { place_id: placeId, key: KEY, fields, language: 'tr' },
-  });
-
-  if (!res.data || res.data.status !== 'OK') throw new Error('Google Place Details failed');
-  return res.data.result || {};
-}
-
+// --- PLACE ANALYZE (Fiyat ve Yapay Zeka Yorum Analizi; sadece Google mekânları) ---
 async function analyzeReviewsWithOpenAI(reviewsArray = [], placeName = '') {
   if (!OPENAI_KEY) throw new Error('OPENAI_KEY not set');
   const MAX_CHARS = 12000;
@@ -229,7 +189,7 @@ app.get('/api/analyze-place/:placeId', async (req, res) => {
     const cached = analysisCache.get(placeId);
     if (cached && Date.now() - cached.at < ANALYSIS_TTL_MS) return res.json(cached.body);
 
-    const details = await getPlaceDetails(placeId);
+    const details = await google.getPlaceDetails(placeId);
     const price_level = details.price_level ?? null;
     const rating = details.rating ?? null;
     const user_ratings_total = details.user_ratings_total ?? 0;
@@ -251,8 +211,7 @@ app.get('/api/analyze-place/:placeId', async (req, res) => {
     analysisCache.set(placeId, { at: Date.now(), body });
     res.json(body);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ success: false, error: err.message || 'server error' });
+    sendError(res, err, 'Yorumlar alınırken sunucu hatası oluştu.');
   }
 });
 

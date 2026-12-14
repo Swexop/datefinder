@@ -57,8 +57,62 @@ function FilterSelect({ label, value, options, onChange }) {
   );
 }
 
-export default function SearchPanel({ filters, onChange, sortOption, onSortChange, onSearch, loading }) {
+const SOURCES = [
+  { value: "google", label: "Google", hint: "Puan, yorum ve AI özeti" },
+  { value: "osm", label: "OpenStreetMap", hint: "Ücretsiz, puan ve yorum yok" },
+];
+
+function SourcePicker({ source, onChange, providers }) {
+  return (
+    <fieldset className="mt-4">
+      <legend className="sr-only">Veri kaynağı</legend>
+      <div className="flex flex-wrap gap-2">
+        {SOURCES.map((s) => {
+          const unavailable = s.value === "google" && providers && !providers.google;
+          const active = source === s.value;
+          return (
+            <label
+              key={s.value}
+              className={`flex items-start gap-2 px-3 py-2 rounded-lg border cursor-pointer ${
+                active ? "border-ink bg-white/60" : "border-mist"
+              } ${unavailable ? "opacity-50 cursor-not-allowed" : ""}`}
+            >
+              <input
+                type="radio"
+                name="source"
+                value={s.value}
+                checked={active}
+                disabled={unavailable}
+                onChange={() => onChange(s.value)}
+                className="mt-1 accent-nar"
+              />
+              <span>
+                <span className="block text-sm font-semibold">{s.label}</span>
+                <span className="block text-xs text-ink/60">
+                  {unavailable ? "Sunucuda GOOGLE_API_KEY yok" : s.hint}
+                </span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+export default function SearchPanel({
+  filters,
+  onChange,
+  source,
+  onSourceChange,
+  providers,
+  sortOption,
+  onSortChange,
+  onSearch,
+  loading,
+}) {
   const update = (patch) => onChange({ ...filters, ...patch });
+  const isGoogle = source === "google";
 
   return (
     <section aria-label="Arama" className="mt-8">
@@ -87,6 +141,8 @@ export default function SearchPanel({ filters, onChange, sortOption, onSortChang
         </button>
       </form>
 
+      <SourcePicker source={source} onChange={onSourceChange} providers={providers} />
+
       <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Mekân türü">
         {CATEGORIES.map((c) => (
           <Chip key={c.value} active={filters.category === c.value} onClick={() => update({ category: c.value })}>
@@ -95,6 +151,7 @@ export default function SearchPanel({ filters, onChange, sortOption, onSortChang
         ))}
       </div>
 
+      {isGoogle && (
       <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
         <FilterSelect
           label="En düşük puan"
@@ -113,6 +170,7 @@ export default function SearchPanel({ filters, onChange, sortOption, onSortChang
           {[
             ["rating", "Puan"],
             ["reviews", "Yorum sayısı"],
+            ["distance", "Uzaklık"],
           ].map(([value, label]) => (
             <button
               key={value}
@@ -128,6 +186,7 @@ export default function SearchPanel({ filters, onChange, sortOption, onSortChang
           ))}
         </div>
       </div>
+      )}
     </section>
   );
 }
