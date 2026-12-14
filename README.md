@@ -1,0 +1,100 @@
+# DateFinder
+
+Bir semt yaz, çevresindeki kafe, restoran, bar, müze ve manzara noktalarını bul, sürükle-bırak ile akşamın rotasını kur.
+
+![DateFinder masaüstü görünümü: Karaköy'deki kafeler ve üç duraklı bir akşam rotası](docs/ekran-masaustu.png)
+
+## Neler yapabiliyor
+
+- **Mekân arama:** Semt adıyla arama; kafe, restoran, bar, pastane, müze, manzara ve romantik kategorileri.
+- **İki veri kaynağı:** Puan ve yorumlar için Google, ücretsiz kullanım için OpenStreetMap. Kaynak arayüzden seçilir; Google hata verirse tek tıkla OpenStreetMap ile aranabilir.
+- **Akşamın rotası:** Mekânları rotaya ekle, sürükleyerek sırala, not al, kaydet ve tek tıkla Google Maps'te yol tarifi olarak aç. Kayıtlı rotalar tekrar açılabilir.
+- **Yorum özeti (Google):** Mekânın Google yorumlarını yapay zekâ ile özetler: sevilenler, şikâyetler ve fiyat değerlendirmesi.
+- **Favoriler, uzaklık ve açılış saatleri;** puan, yorum sayısı ya da uzaklığa göre sıralama.
+- Mobil uyumlu arayüz, klavye ile kullanım ve azaltılmış hareket tercihi desteği.
+
+<img src="docs/ekran-mobil.png" alt="DateFinder mobil görünümü" width="300">
+
+## Veri kaynakları
+
+|                          | Google                                   | OpenStreetMap                                    |
+| ------------------------ | ---------------------------------------- | ------------------------------------------------ |
+| Puan ve yorum sayısı     | Var                                      | Yok                                              |
+| Yapay zekâ yorum özeti   | Var (OpenAI anahtarı da gerekir)         | Yok                                              |
+| Açılış saatleri          | Şu an açık / kapalı                      | Haftalık saatler (girilmişse)                    |
+| Maliyet                  | Aylık ücretsiz kota var, kart gerekir    | Ücretsiz, kart gerekmez                          |
+| Gerekli anahtar          | `GOOGLE_API_KEY`                         | `GEOAPIFY_KEY` (önerilir) ya da anahtarsız       |
+
+**OpenStreetMap** aramaları `GEOAPIFY_KEY` varsa [Geoapify](https://www.geoapify.com) üzerinden yapılır (ücretsiz plan: günde 3.000 istek, kart istemez). Anahtar yoksa kamuya açık Nominatim ve Overpass sunucuları kullanılır; bunlar ücretsizdir ama sık sık yoğun olur ya da bazı ağları engeller.
+
+**Google** için Google Cloud projesinde faturalandırma açık olmalı ve Geocoding API ile Places API etkinleştirilmeli. Google her API için aylık ücretsiz kota verir; beklenmedik ücretlere karşı Google Cloud'da **Quotas** sayfasından günlük istek sınırı koymanız önerilir.
+
+## Kurulum
+
+Gereken: [Node.js](https://nodejs.org) 18 veya üzeri.
+
+```bash
+git clone https://github.com/Swexop/datefinder.git
+cd datefinder
+
+# Sunucu
+cd server
+npm install
+cp ../env.example .env    # anahtarlarını .env dosyasına yaz
+npm start                 # http://localhost:4000
+
+# İstemci (ayrı bir terminalde)
+cd client
+npm install
+npm start                 # http://localhost:1234
+```
+
+Sadece ücretsiz OpenStreetMap ile denemek için `.env` dosyasına bir `GEOAPIFY_KEY` yazman yeterli. Google ve OpenAI anahtarları isteğe bağlıdır.
+
+### Ortam değişkenleri (`server/.env`)
+
+| Değişken         | Gerekli mi | Açıklama                                                               |
+| ---------------- | ---------- | ---------------------------------------------------------------------- |
+| `GEOAPIFY_KEY`   | Önerilir   | OpenStreetMap aramaları için. [Ücretsiz anahtar al](https://myprojects.geoapify.com) |
+| `GOOGLE_API_KEY` | Hayır      | Google kaynağı için (Geocoding API + Places API)                       |
+| `OPENAI_KEY`     | Hayır      | Google yorumlarının yapay zekâ özeti için                              |
+| `PORT`           | Hayır      | Sunucu portu, varsayılan `4000`                                        |
+| `CLIENT_ORIGIN`  | Hayır      | İstemcinin adresi (CORS), varsayılan `http://localhost:1234`           |
+
+İstemci farklı bir sunucu adresi kullanacaksa: `API_URL=http://... npm start`.
+
+## Proje yapısı
+
+```
+client/                 React 18 + Parcel arayüzü
+  src/App.js            Uygulama durumu ve sayfa düzeni
+  src/api.js            Sunucu istekleri
+  src/components/       Arama paneli, mekân kartı, rota paneli, kayıtlar
+server/                 Express sunucusu
+  index.js              API uçları
+  providers/google.js   Google Geocoding + Places
+  providers/osm.js      Geoapify / Nominatim + Overpass
+  data/routes.json      Kayıtlı rotalar (çalışırken oluşur, git'e girmez)
+```
+
+### API uçları
+
+| Uç                              | Açıklama                                               |
+| ------------------------------- | ------------------------------------------------------ |
+| `GET /api/providers`            | Hangi veri kaynaklarının ayarlı olduğu                 |
+| `POST /api/search`              | `{ location, category, source: "google" \| "osm" }`    |
+| `GET /api/analyze-place/:id`    | Google mekânının yorumları ve yapay zekâ özeti         |
+| `GET /api/routes`               | Kayıtlı rotalar                                        |
+| `POST /api/save-route`          | `{ routeName, stops, notes }`                          |
+| `DELETE /api/routes/:id`        | Rotayı sil                                             |
+
+## Notlar
+
+- Sunucu kimlik doğrulaması içermez ve yerel kullanım için tasarlanmıştır; herkese açık bir sunucuya koymadan önce giriş ve istek sınırı eklenmelidir.
+- OpenStreetMap verileri © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright), ODbL lisanslıdır; arayüzde atıf gösterilir.
+- Google verilerini kullanırken [Google Maps Platform kullanım şartlarına](https://cloud.google.com/maps-platform/terms) uyulmalıdır. Yorum özetleri sunucu belleğinde en fazla 24 saat tutulur.
+- Arayüz stilleri geliştirme kolaylığı için Tailwind CDN ile yüklenir; yayına almadan önce Tailwind'i derleme adımına taşımak gerekir.
+
+## Lisans
+
+[MIT](LICENSE)

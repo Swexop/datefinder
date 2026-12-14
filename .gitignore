@@ -17,3 +17,6 @@ server/data/
 # Diğer
 *.log
 .DS_Store
+
+# Araç çıktıları
+.playwright-mcp/

@@ -276,6 +276,9 @@ export default function App() {
                       . Puan ve yorum bilgisi yok.
                     </p>
                   )}
+                  {resultsFromGoogle && (
+                    <p className="text-xs text-ink/50 mt-1">Mekân bilgileri ve yorumlar: Google Haritalar.</p>
+                  )}
                   {visibleResults.length === 0 ? (
                     <p className="mt-4 text-ink/70">
                       {results.length === 0
