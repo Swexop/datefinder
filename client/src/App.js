@@ -1,30 +1,46 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { MotionConfig } from "framer-motion";
 import * as api from "./api.js";
-import SearchPanel from "./components/SearchPanel.js";
+import SearchPanel, { CATEGORIES } from "./components/SearchPanel.js";
 import PlaceCard from "./components/PlaceCard.js";
 import RoutePanel from "./components/RoutePanel.js";
-import NamedList from "./components/NamedList.js";
+import Collections from "./components/Collections.js";
 
 const SORTERS = {
   rating: (a, b) => (b.rating || 0) - (a.rating || 0),
   reviews: (a, b) => (b.user_ratings_total || 0) - (a.user_ratings_total || 0),
 };
 
+const SUGGESTED_DISTRICTS = ["Karaköy", "Moda", "Kuzguncuk", "Bebek"];
+
 export default function App() {
   const [filters, setFilters] = useState({ location: "", category: "cafe", minRating: 0, minReviews: 0 });
   const [sortOption, setSortOption] = useState("rating");
   const [results, setResults] = useState([]);
+  const [lastSearch, setLastSearch] = useState(null); // { location, category }
   const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
   const [analyzing, setAnalyzing] = useState({}); // { placeId: true/false }
 
   const [route, setRoute] = useState([]);
   const [routeName, setRouteName] = useState("");
   const [notes, setNotes] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [routeMessage, setRouteMessage] = useState(null); // { type: "ok" | "error", text }
   const [savedRoutes, setSavedRoutes] = useState([]);
   const [favorites, setFavorites] = useState([]);
 
-  // Sıralama seçeneği değişince sonuçlar yeniden aramaya gerek kalmadan sıralanır.
-  const sortedResults = useMemo(() => [...results].sort(SORTERS[sortOption]), [results, sortOption]);
+  const routeIds = useMemo(() => new Set(route.map((s) => s.place_id)), [route]);
+  const favoriteIds = useMemo(() => new Set(favorites.map((f) => f.place_id)), [favorites]);
+
+  // Filtre ve sıralama istemcide: değiştirince yeniden arama gerekmez.
+  const visibleResults = useMemo(
+    () =>
+      results
+        .filter((p) => (p.rating || 0) >= filters.minRating && (p.user_ratings_total || 0) >= filters.minReviews)
+        .sort(SORTERS[sortOption]),
+    [results, filters.minRating, filters.minReviews, sortOption]
+  );
 
   async function refreshSavedRoutes() {
     try {
@@ -38,21 +54,36 @@ export default function App() {
     refreshSavedRoutes();
   }, []);
 
-  async function handleSearch() {
-    if (!filters.location) return;
+  async function handleSearch(location = filters.location) {
+    const query = location.trim();
+    if (!query) return;
     setSearching(true);
+    setSearchError("");
     try {
-      setResults(await api.searchPlaces(filters));
+      setResults(await api.searchPlaces({ location: query, category: filters.category }));
+      setLastSearch({ location: query, category: filters.category });
     } catch (err) {
       console.error(err);
-      alert("Arama çalışırken hata oluştu");
+      setSearchError(
+        `Arama yapılamadı. ${api.errorMessage(err, "Sunucu bir hata döndürdü.")}`
+      );
     } finally {
       setSearching(false);
     }
   }
 
+  function searchSuggested(district) {
+    setFilters((f) => ({ ...f, location: district }));
+    handleSearch(district);
+  }
+
   function addToRoute(place) {
+    setRouteMessage(null);
     setRoute((prev) => (prev.some((x) => x.place_id === place.place_id) ? prev : [...prev, place]));
+  }
+
+  function removeFromRoute(place) {
+    setRoute((prev) => prev.filter((x) => x.place_id !== place.place_id));
   }
 
   function toggleFavorite(place) {
@@ -64,13 +95,14 @@ export default function App() {
   }
 
   async function handleSaveRoute() {
-    if (route.length < 2) return alert("Rota için en az 2 durak ekleyin");
-    if (!routeName) return alert("Rota ismi girin");
+    if (route.length < 2) return setRouteMessage({ type: "error", text: "Kaydetmek için en az 2 durak ekle." });
+    if (!routeName.trim()) return setRouteMessage({ type: "error", text: "Kaydetmeden önce rotaya bir isim ver." });
 
+    setSaving(true);
     try {
-      const data = await api.saveRoute({ routeName, stops: route, notes });
+      const data = await api.saveRoute({ routeName: routeName.trim(), stops: route, notes });
       if (data.success) {
-        alert("Rota başarıyla kaydedildi!");
+        setRouteMessage({ type: "ok", text: `“${data.route.title}” kaydedildi.` });
         setRoute([]);
         setRouteName("");
         setNotes("");
@@ -78,101 +110,166 @@ export default function App() {
       }
     } catch (err) {
       console.error(err);
-      alert("Rota kaydedilemedi");
+      setRouteMessage({ type: "error", text: `Rota kaydedilemedi. ${api.errorMessage(err, "")}`.trim() });
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function handleDeleteRoute(savedRoute) {
+  function loadSavedRoute(saved) {
+    setRoute(saved.stops);
+    setRouteName(saved.title);
+    setNotes(saved.notes || "");
+    setRouteMessage({ type: "ok", text: `“${saved.title}” yüklendi. Değişiklikler yeni rota olarak kaydedilir.` });
+  }
+
+  async function handleDeleteRoute(saved) {
     try {
-      await api.deleteRoute(savedRoute.id);
+      await api.deleteRoute(saved.id);
       refreshSavedRoutes();
     } catch (err) {
       console.error(err);
+      setRouteMessage({ type: "error", text: "Rota silinemedi." });
     }
   }
 
+  function patchResult(placeId, patch) {
+    setResults((prev) => prev.map((r) => (r.place_id === placeId ? { ...r, ...patch } : r)));
+  }
+
   async function handleAnalyze(place) {
-    if (place.analysis) return; // zaten alındı
+    if (place.analysis) return;
     setAnalyzing((prev) => ({ ...prev, [place.place_id]: true }));
+    patchResult(place.place_id, { analysisError: "" });
     try {
       const data = await api.analyzePlace(place.place_id);
       if (data.success) {
-        setResults((prev) =>
-          prev.map((r) =>
-            r.place_id === place.place_id ? { ...r, analysis: data.analysis, price_level: data.place.price_level } : r
-          )
-        );
+        patchResult(place.place_id, { analysis: data.analysis, price_level: data.place.price_level });
       }
     } catch (err) {
       console.error(err);
-      alert("Analiz alınamadı");
+      patchResult(place.place_id, { analysisError: `Yorumlar özetlenemedi. ${api.errorMessage(err, "")}`.trim() });
     } finally {
       setAnalyzing((prev) => ({ ...prev, [place.place_id]: false }));
     }
   }
 
+  const categoryNoun = lastSearch && CATEGORIES.find((c) => c.value === lastSearch.category)?.noun;
+
   return (
-    <div className="p-6 h-screen flex gap-4">
-      {/* Sol sütun: arama ve sonuçlar */}
-      <div className="flex-1 overflow-y-auto">
-        <h1 className="text-3xl font-bold mb-4">DateFinder</h1>
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-screen bg-paper text-ink font-sans lg:grid lg:grid-cols-[minmax(0,1fr)_26rem]">
+        <main className="px-5 sm:px-10 pt-8 pb-24 sm:pt-12 lg:pb-12 lg:h-screen lg:overflow-y-auto">
+          <div className="max-w-3xl">
+            <header>
+              <h1 className="font-display text-5xl sm:text-6xl leading-none">DateFinder</h1>
+              <p className="mt-3 text-lg text-ink/70 max-w-md">
+                Bir semt yaz, çevresindeki mekânlardan akşamın rotasını kur.
+              </p>
+            </header>
 
-        <SearchPanel
-          filters={filters}
-          onChange={setFilters}
-          sortOption={sortOption}
-          onSortChange={setSortOption}
-          onSearch={handleSearch}
-          loading={searching}
-        />
-
-        <div className="grid gap-3">
-          {sortedResults.map((place) => (
-            <PlaceCard
-              key={place.place_id}
-              place={place}
-              isFavorite={favorites.some((f) => f.place_id === place.place_id)}
-              onToggleFavorite={toggleFavorite}
-              onAddToRoute={addToRoute}
-              onAnalyze={handleAnalyze}
-              analyzing={!!analyzing[place.place_id]}
+            <SearchPanel
+              filters={filters}
+              onChange={setFilters}
+              sortOption={sortOption}
+              onSortChange={setSortOption}
+              onSearch={() => handleSearch()}
+              loading={searching}
             />
-          ))}
-        </div>
+
+            <section aria-label="Sonuçlar" aria-busy={searching} className="mt-10">
+              {searchError && (
+                <p role="alert" className="mb-6 border-l-2 border-nar pl-4 text-nar-dark">
+                  {searchError}
+                </p>
+              )}
+
+              {!lastSearch && !searchError && (
+                <div className="text-ink/70">
+                  <p>Henüz arama yapmadın. Şuralardan biriyle başlayabilirsin:</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {SUGGESTED_DISTRICTS.map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => searchSuggested(d)}
+                        className="font-display text-2xl text-ink hover:text-nar mr-4"
+                      >
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {lastSearch && (
+                <>
+                  <h2 className="text-sm text-ink/60">
+                    {lastSearch.location} çevresinde {visibleResults.length} {categoryNoun}
+                    {results.length !== visibleResults.length && ` (filtreler ${results.length - visibleResults.length} mekânı gizliyor)`}
+                  </h2>
+                  {visibleResults.length === 0 ? (
+                    <p className="mt-4 text-ink/70">
+                      {results.length === 0
+                        ? "Bu semtte bu türde mekân bulunamadı. Başka bir tür ya da yakındaki bir semti dene."
+                        : "Bu filtrelere uyan mekân yok. Puan ya da yorum sınırını düşürmeyi dene."}
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-mist border-t border-mist mt-3">
+                      {visibleResults.map((place) => (
+                        <PlaceCard
+                          key={place.place_id}
+                          place={place}
+                          isFavorite={favoriteIds.has(place.place_id)}
+                          inRoute={routeIds.has(place.place_id)}
+                          onToggleFavorite={toggleFavorite}
+                          onAddToRoute={addToRoute}
+                          onAnalyze={handleAnalyze}
+                          analyzing={!!analyzing[place.place_id]}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
+          </div>
+        </main>
+
+        {/* Mobilde rota paneli sayfanın sonunda; durak varken oraya kısa yol */}
+        {route.length > 0 && (
+          <a
+            href="#rota"
+            className="lg:hidden fixed bottom-4 right-4 z-20 px-5 py-3 rounded-full bg-ink text-paper font-semibold shadow-lg"
+          >
+            Rotaya git ({route.length} durak)
+          </a>
+        )}
+
+        <aside id="rota" className="on-ink bg-ink text-paper px-6 sm:px-8 py-8 sm:py-12 lg:h-screen lg:overflow-y-auto">
+          <RoutePanel
+            route={route}
+            onReorder={setRoute}
+            onRemove={removeFromRoute}
+            routeName={routeName}
+            onRouteNameChange={setRouteName}
+            notes={notes}
+            onNotesChange={setNotes}
+            onSave={handleSaveRoute}
+            saving={saving}
+            message={routeMessage}
+          />
+          <Collections
+            savedRoutes={savedRoutes}
+            favorites={favorites}
+            routeIds={routeIds}
+            onLoadRoute={loadSavedRoute}
+            onDeleteRoute={handleDeleteRoute}
+            onAddToRoute={addToRoute}
+            onRemoveFavorite={toggleFavorite}
+          />
+        </aside>
       </div>
-
-      {/* Sağ sütun: rota, kayıtlı rotalar, favoriler */}
-      <div className="w-96 flex flex-col gap-4 overflow-y-auto">
-        <RoutePanel
-          route={route}
-          onReorder={setRoute}
-          routeName={routeName}
-          onRouteNameChange={setRouteName}
-          notes={notes}
-          onNotesChange={setNotes}
-          onSave={handleSaveRoute}
-        />
-
-        <NamedList
-          title="Kaydedilen Rotalar"
-          items={savedRoutes}
-          getKey={(r) => r.id}
-          getLabel={(r) => r.title}
-          actionLabel="Sil"
-          actionClassName="bg-red-500"
-          onAction={handleDeleteRoute}
-        />
-
-        <NamedList
-          title="Favoriler"
-          items={favorites}
-          getKey={(f) => f.place_id}
-          getLabel={(f) => f.name}
-          actionLabel="Çıkar"
-          actionClassName="bg-red-400"
-          onAction={toggleFavorite}
-        />
-      </div>
-    </div>
+    </MotionConfig>
   );
 }

@@ -1,12 +1,64 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="tr">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Gülsem</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Yeseva+One&display=swap"
+      rel="stylesheet"
+    />
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              paper: "#F5F1F3", // pembe-gri kâğıt
+              ink: "#2B1630", // mürdüm
+              dusk: "#3D2445", // panelde ikincil yüzey
+              nar: { DEFAULT: "#C2253F", dark: "#9E1B32" },
+              bogaz: "#1F5F6B",
+              lamp: "#F0B04A", // fener sarısı
+              mist: "#DDD3DC",
+            },
+            fontFamily: {
+              display: ['"Yeseva One"', "Georgia", "serif"],
+              sans: ["Figtree", "system-ui", "sans-serif"],
+            },
+          },
+        },
+      };
+    </script>
+    <style>
+      :focus-visible {
+        outline: 2px solid #c2253f;
+        outline-offset: 2px;
+      }
+      .on-ink :focus-visible {
+        outline-color: #f0b04a;
+      }
+      /* Rota durakları arasındaki fener çizgisi */
+      .route-thread > li:not(:last-child)::after {
+        content: "";
+        position: absolute;
+        left: 15px;
+        top: 34px;
+        bottom: -10px;
+        border-left: 2px dashed #f0b04a;
+        opacity: 0.7;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          animation: none !important;
+          transition: none !important;
+        }
+      }
+    </style>
   </head>
-  <body>
+  <body class="bg-paper">
     <div id="root"></div>
     <script type="module" src="./index.js"></script>
   </body>

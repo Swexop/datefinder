@@ -1,72 +1,133 @@
 import React from "react";
 
-const CATEGORIES = [
-  { value: "cafe", label: "Cafe" },
-  { value: "restaurant", label: "Restaurant" },
-  { value: "bar", label: "Bar" },
-  { value: "museum", label: "Müze" },
-  { value: "patisserie", label: "Pastane" },
-  { value: "scenic", label: "Manzara / Deniz" },
-  { value: "romantic", label: "Romantik" },
+export const CATEGORIES = [
+  { value: "cafe", label: "Kafe", noun: "kafe" },
+  { value: "restaurant", label: "Restoran", noun: "restoran" },
+  { value: "bar", label: "Bar", noun: "bar" },
+  { value: "patisserie", label: "Pastane", noun: "pastane" },
+  { value: "museum", label: "Müze", noun: "müze" },
+  { value: "scenic", label: "Manzara", noun: "manzaralı mekân" },
+  { value: "romantic", label: "Romantik", noun: "romantik mekân" },
 ];
 
+const RATING_OPTIONS = [
+  { value: 0, label: "Tüm puanlar" },
+  { value: 4, label: "4 ve üzeri" },
+  { value: 4.5, label: "4,5 ve üzeri" },
+];
+
+const REVIEW_OPTIONS = [
+  { value: 0, label: "Tüm yorum sayıları" },
+  { value: 50, label: "50+ yorum" },
+  { value: 200, label: "200+ yorum" },
+  { value: 1000, label: "1000+ yorum" },
+];
+
+function Chip({ active, onClick, children }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={`px-4 py-1.5 rounded-full text-sm font-medium border ${
+        active ? "bg-ink text-paper border-ink" : "border-mist text-ink/80 hover:border-ink/40"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function FilterSelect({ label, value, options, onChange }) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-ink/70">
+      <span className="sr-only">{label}</span>
+      <select
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="bg-transparent border-b border-mist py-1 pr-1 text-ink font-medium cursor-pointer"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export default function SearchPanel({ filters, onChange, sortOption, onSortChange, onSearch, loading }) {
-  const set = (key) => (e) => onChange({ ...filters, [key]: e.target.value });
-  const setNumber = (key) => (e) => onChange({ ...filters, [key]: Number(e.target.value) });
+  const update = (patch) => onChange({ ...filters, ...patch });
 
   return (
-    <>
+    <section aria-label="Arama" className="mt-8">
       <form
-        className="mb-4 flex flex-col gap-2"
+        className="flex flex-col sm:flex-row sm:items-end gap-3"
         onSubmit={(e) => {
           e.preventDefault();
           onSearch();
         }}
       >
-        <input
-          className="p-2 border rounded w-full"
-          placeholder="Konum gir (örn: Karaköy)"
-          value={filters.location}
-          onChange={set("location")}
-        />
-        <button type="submit" disabled={loading} className="px-4 py-2 bg-blue-600 text-white rounded disabled:opacity-60">
-          {loading ? "Aranıyor..." : "Ara"}
+        <label className="flex-1">
+          <span className="block text-sm text-ink/70 mb-1">Nerede buluşuyorsunuz?</span>
+          <input
+            className="w-full bg-transparent border-b-2 border-ink py-2 text-2xl placeholder:text-ink/30 focus:outline-none focus-visible:border-nar"
+            placeholder="Karaköy, Moda, Kuzguncuk…"
+            value={filters.location}
+            onChange={(e) => update({ location: e.target.value })}
+          />
+        </label>
+        <button
+          type="submit"
+          disabled={loading || !filters.location.trim()}
+          className="px-6 py-3 rounded-full bg-nar text-white font-semibold hover:bg-nar-dark disabled:opacity-50"
+        >
+          {loading ? "Aranıyor…" : "Mekânları bul"}
         </button>
       </form>
 
-      <div className="mb-4 flex flex-wrap gap-2 items-center">
-        <select value={filters.category} onChange={set("category")} className="p-2 border rounded">
-          {CATEGORIES.map((c) => (
-            <option key={c.value} value={c.value}>
-              {c.label}
-            </option>
-          ))}
-        </select>
-
-        <input
-          type="number"
-          min={0}
-          max={5}
-          step={0.1}
-          placeholder="Min. Puan"
-          value={filters.minRating}
-          onChange={setNumber("minRating")}
-          className="p-2 border rounded w-24"
-        />
-        <input
-          type="number"
-          min={0}
-          placeholder="Min. Yorum"
-          value={filters.minReviews}
-          onChange={setNumber("minReviews")}
-          className="p-2 border rounded w-24"
-        />
-
-        <select value={sortOption} onChange={(e) => onSortChange(e.target.value)} className="p-2 border rounded">
-          <option value="rating">Puana Göre</option>
-          <option value="reviews">Yorum Sayısına Göre</option>
-        </select>
+      <div className="mt-5 flex flex-wrap gap-2" role="group" aria-label="Mekân türü">
+        {CATEGORIES.map((c) => (
+          <Chip key={c.value} active={filters.category === c.value} onClick={() => update({ category: c.value })}>
+            {c.label}
+          </Chip>
+        ))}
       </div>
-    </>
+
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+        <FilterSelect
+          label="En düşük puan"
+          value={filters.minRating}
+          options={RATING_OPTIONS}
+          onChange={(v) => update({ minRating: v })}
+        />
+        <FilterSelect
+          label="En az yorum sayısı"
+          value={filters.minReviews}
+          options={REVIEW_OPTIONS}
+          onChange={(v) => update({ minReviews: v })}
+        />
+        <div className="flex items-center gap-1 text-sm sm:ml-auto" role="group" aria-label="Sıralama">
+          <span className="text-ink/60 mr-1">Sırala:</span>
+          {[
+            ["rating", "Puan"],
+            ["reviews", "Yorum sayısı"],
+          ].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={sortOption === value}
+              onClick={() => onSortChange(value)}
+              className={`px-2 py-0.5 rounded ${
+                sortOption === value ? "text-ink font-semibold underline decoration-nar decoration-2 underline-offset-4" : "text-ink/60"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
