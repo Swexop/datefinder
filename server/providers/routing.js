@@ -17,13 +17,20 @@ const MODES = ['walk', 'transit', 'drive'];
 const SHORT_TRANSIT_M = 600;
 
 const CACHE_MS = 10 * 60 * 1000;
-const cache = new Map();
+const CACHE_MAX = 500;
+const cache = new Map(); // ekleme sırasını korur: ilk anahtar en eskisi
 
 async function cached(key, fn) {
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
   const value = await fn();
+  cache.delete(key);
   cache.set(key, { at: Date.now(), value });
+  // Süresi dolanları ve sınırı aşan en eskileri at
+  for (const [k, v] of cache) {
+    if (cache.size <= CACHE_MAX && Date.now() - v.at < CACHE_MS) break;
+    cache.delete(k);
+  }
   return value;
 }
 

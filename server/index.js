@@ -96,7 +96,24 @@ app.get('/api/geocode', async (req, res) => {
 const isPoint = (p) =>
   p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
 
+// Basit hız sınırı: aynı adresten dakikada en fazla 60 ulaşım isteği
+const LEG_LIMIT_PER_MIN = 60;
+const legHits = new Map(); // ip -> { minute, count }
+
+function legRateLimited(ip) {
+  const minute = Math.floor(Date.now() / 60000);
+  const hit = legHits.get(ip);
+  if (!hit || hit.minute !== minute) {
+    if (legHits.size > 1000) legHits.clear();
+    legHits.set(ip, { minute, count: 1 });
+    return false;
+  }
+  hit.count += 1;
+  return hit.count > LEG_LIMIT_PER_MIN;
+}
+
 app.post('/api/leg', async (req, res) => {
+  if (legRateLimited(req.ip)) return res.status(429).json({ error: 'Çok fazla istek. Bir dakika sonra tekrar dene.' });
   const { from, to, mode, departAt } = req.body || {};
   if (!isPoint(from) || !isPoint(to)) return res.status(400).json({ error: 'from ve to gerekli' });
   if (!routing.MODES.includes(mode)) return res.status(400).json({ error: 'geçersiz ulaşım türü' });
