@@ -19,6 +19,7 @@ const google = require('./providers/google');
 const osm = require('./providers/osm');
 const googleQuota = require('./providers/googleQuota');
 const routing = require('./providers/routing');
+const { rateLimit } = require('express-rate-limit');
 
 const OPENAI_KEY = process.env.OPENAI_KEY;
 
@@ -96,29 +97,16 @@ app.get('/api/geocode', async (req, res) => {
 const isPoint = (p) =>
   p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
 
-// Basit hız sınırı: aynı adresten dakikada en fazla 60 ulaşım isteği
-const LEG_LIMIT_PER_MIN = 60;
-const LEG_TRACKED_MAX = 1000;
-const legHits = new Map(); // ip -> { minute, count }
+// Hız sınırı: aynı adresten (IPv6'da aynı /56 bloğundan) dakikada en fazla 60 ulaşım isteği
+const legLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Çok fazla istek. Bir dakika sonra tekrar dene.' },
+});
 
-function legRateLimited(ip) {
-  const minute = Math.floor(Date.now() / 60000);
-  const hit = legHits.get(ip);
-  if (!hit || hit.minute !== minute) {
-    if (!hit && legHits.size >= LEG_TRACKED_MAX) {
-      // Sadece önceki dakikaların kayıtları silinir; hâlâ doluysa yeni adres reddedilir.
-      for (const [k, v] of legHits) if (v.minute !== minute) legHits.delete(k);
-      if (legHits.size >= LEG_TRACKED_MAX) return true;
-    }
-    legHits.set(ip, { minute, count: 1 });
-    return false;
-  }
-  hit.count += 1;
-  return hit.count > LEG_LIMIT_PER_MIN;
-}
-
-app.post('/api/leg', async (req, res) => {
-  if (legRateLimited(req.ip)) return res.status(429).json({ error: 'Çok fazla istek. Bir dakika sonra tekrar dene.' });
+app.post('/api/leg', legLimiter, async (req, res) => {
   const { from, to, mode, departAt } = req.body || {};
   if (!isPoint(from) || !isPoint(to)) return res.status(400).json({ error: 'from ve to gerekli' });
   if (!routing.MODES.includes(mode)) return res.status(400).json({ error: 'geçersiz ulaşım türü' });
