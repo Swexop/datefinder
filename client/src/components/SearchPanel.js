@@ -65,8 +65,21 @@ const SOURCES = [
 // Bugün kalan Google hakkı. Bir arama hem konum hem mekân hakkı harcar, yorum özeti sadece mekân hakkı.
 function GoogleAllowance({ usage }) {
   if (!usage) return null;
-  const placesLeft = Math.max(0, usage.places.limit - usage.places.used);
-  const searchesLeft = Math.min(placesLeft, Math.max(0, usage.geocode.limit - usage.geocode.used));
+  // Sınır kapalıysa (limit null) sadece bugünkü kullanımı göster.
+  if (usage.places.limit === null && usage.geocode.limit === null) {
+    return (
+      <span className="block text-xs text-ink/60 mt-0.5">
+        Günlük sınır kapalı, bugün {usage.places.used} mekân isteği
+      </span>
+    );
+  }
+  const left = ({ used, limit }) => (limit === null ? Infinity : Math.max(0, limit - used));
+  const placesLeft = left(usage.places);
+  const searchesLeft = Math.min(placesLeft, left(usage.geocode));
+  if (placesLeft === Infinity) {
+    // Sadece konum sınırı açık
+    return <span className="block text-xs text-bogaz mt-0.5">Bugün kalan: {searchesLeft} arama</span>;
+  }
   if (placesLeft === 0) {
     return <span className="block text-xs font-medium text-nar-dark mt-0.5">Bugünkü sınır doldu</span>;
   }

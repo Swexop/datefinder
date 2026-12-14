@@ -9,9 +9,14 @@ const { ProviderError } = require('./geo');
 
 const USAGE_FILE = process.env.GOOGLE_USAGE_FILE || path.join(__dirname, '..', 'data', 'google-usage.json');
 
+const isOff = (raw) => ['off', 'kapali', 'kapalı', 'false', '0'].includes(String(raw ?? '').trim().toLowerCase());
+
+// Sınır isteğe bağlıdır: GOOGLE_DAILY_LIMIT=off hepsini, bir API'nin değişkenine "off" ya da 0 yazmak
+// sadece onu kapatır. Kapalı sınır null olur; istekler yine sayılır ama engellenmez.
 function readLimit(name, fallback) {
+  if (isOff(process.env.GOOGLE_DAILY_LIMIT) || isOff(process.env[name])) return null;
   const value = Number(process.env[name]);
-  return Number.isInteger(value) && value >= 0 ? value : fallback;
+  return Number.isInteger(value) && value > 0 ? value : fallback;
 }
 
 // Varsayılanlar ücretsiz kotaların altında kalacak şekilde seçildi:
@@ -20,6 +25,10 @@ const LIMITS = {
   geocode: readLimit('GOOGLE_DAILY_LIMIT_GEOCODE', 100),
   places: readLimit('GOOGLE_DAILY_LIMIT_PLACES', 30),
 };
+
+if (LIMITS.geocode === null || LIMITS.places === null) {
+  console.warn('Uyarı: Google günlük sınırı kapalı. Ücretsiz kotayı aşmamak için Google Cloud\'daki kota ayarına güveniliyor.');
+}
 
 const LABELS = { geocode: 'konum araması', places: 'mekân araması ve yorum özeti' };
 
@@ -56,7 +65,7 @@ function save() {
 // Böylece örneğin Places sınırı doluyken boş yere Geocoding isteği harcanmaz.
 async function reserve(kinds) {
   const s = await load();
-  const full = kinds.find((k) => (s.counts[k] || 0) >= LIMITS[k]);
+  const full = kinds.find((k) => LIMITS[k] !== null && (s.counts[k] || 0) >= LIMITS[k]);
   if (full) {
     throw new ProviderError(
       `Bugünkü Google sınırı doldu (${LABELS[full]}: ${LIMITS[full]} istek). ` +
