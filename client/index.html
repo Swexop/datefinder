@@ -40,15 +40,26 @@
       .on-ink :focus-visible {
         outline-color: #f0b04a;
       }
-      /* Rota durakları arasındaki fener çizgisi */
-      .route-thread > li:not(:last-child)::after {
+      /* Rota durakları arasındaki fener çizgisi: durak satırından aşağı, yürüyüş satırı boyunca */
+      .route-thread .stop-row,
+      .route-thread .walk-leg {
+        position: relative;
+      }
+      .route-thread > li:not(:last-child) > .stop-row::after,
+      .route-thread .walk-leg::before {
         content: "";
         position: absolute;
         left: 15px;
-        top: 34px;
-        bottom: -10px;
         border-left: 2px dashed #f0b04a;
         opacity: 0.7;
+      }
+      .route-thread > li:not(:last-child) > .stop-row::after {
+        top: 34px;
+        bottom: -10px;
+      }
+      .route-thread .walk-leg::before {
+        top: -2px;
+        bottom: -10px;
       }
       @media (prefers-reduced-motion: reduce) {
         * {

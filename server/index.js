@@ -81,7 +81,7 @@ app.post('/api/search', async (req, res) => {
 // --- SAVE ROUTE ---
 app.post('/api/save-route', async (req, res) => {
   try {
-    const { routeName, stops, notes } = req.body || {};
+    const { routeName, stops, notes, startTime } = req.body || {};
     if (!Array.isArray(stops) || stops.length < 2) {
       return res.status(400).json({ success: false, error: 'stops (>=2) required' });
     }
@@ -95,6 +95,7 @@ app.post('/api/save-route', async (req, res) => {
       title: routeName || `Route ${new Date().toISOString()}`,
       stops,
       notes: notes || '',
+      startTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(startTime || '') ? startTime : null,
       createdAt: new Date().toISOString()
     };
 

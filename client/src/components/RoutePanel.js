@@ -1,5 +1,66 @@
 import React from "react";
 import { Reorder } from "framer-motion";
+import {
+  buildTimeline,
+  formatTime,
+  formatDuration,
+  LONG_WALK_MIN,
+  STAY_STEP,
+  STAY_MIN,
+  STAY_MAX,
+  parseTime,
+} from "../evening";
+
+// Buluşma saatini 15'er dakika kaydırır, gün içinde kalır.
+function shiftTime(text, delta) {
+  const t = ((parseTime(text) ?? 19 * 60) + delta + 1440) % 1440;
+  return formatTime(t);
+}
+
+const kmFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
+function formatMeters(m) {
+  return m < 1000 ? `${Math.round(m / 50) * 50} m` : `${kmFormat.format(m / 1000)} km`;
+}
+
+// İki durak arasındaki yol: fener çizgisinin yanında yürüme süresi
+function WalkLeg({ walk }) {
+  const long = walk.minutes > LONG_WALK_MIN;
+  return (
+    <p className="walk-leg pl-11 mb-2 text-xs text-paper/50">
+      {long
+        ? `${formatMeters(walk.meters)}, yürüyerek ${formatDuration(walk.minutes)}. Taksi ya da vapur daha iyi olabilir.`
+        : `${formatDuration(walk.minutes)} yürüyüş, ${formatMeters(walk.meters)}`}
+    </p>
+  );
+}
+
+function StayControl({ stop, stay, onChange }) {
+  const btn =
+    "w-7 h-7 rounded-full text-paper/60 hover:text-paper hover:bg-dusk disabled:opacity-30 disabled:hover:bg-transparent leading-none";
+  return (
+    <span className="mt-1 -ml-1.5 inline-flex items-center gap-1 text-xs text-paper/60">
+      <button
+        type="button"
+        className={btn}
+        onClick={() => onChange(stop, -STAY_STEP)}
+        disabled={stay <= STAY_MIN}
+        aria-label={`${stop.name} için süreyi ${STAY_STEP} dakika kısalt`}
+      >
+        −
+      </button>
+      <span className="min-w-[6rem] text-center">{formatDuration(stay)} kalış</span>
+      <button
+        type="button"
+        className={btn}
+        onClick={() => onChange(stop, STAY_STEP)}
+        disabled={stay >= STAY_MAX}
+        aria-label={`${stop.name} için süreyi ${STAY_STEP} dakika uzat`}
+      >
+        +
+      </button>
+    </span>
+  );
+}
 
 function mapsQuery(place) {
   return encodeURIComponent(place.name + " " + (place.address || ""));
@@ -9,6 +70,9 @@ export default function RoutePanel({
   route,
   onReorder,
   onRemove,
+  onStayChange,
+  startTime,
+  onStartTimeChange,
   routeName,
   onRouteNameChange,
   notes,
@@ -20,6 +84,8 @@ export default function RoutePanel({
   function openInGoogleMaps() {
     window.open("https://www.google.com/maps/dir/" + route.map(mapsQuery).join("/"), "_blank", "noopener");
   }
+
+  const timeline = buildTimeline(route, startTime);
 
   return (
     <section aria-label="Akşamın rotası">
@@ -34,26 +100,60 @@ export default function RoutePanel({
         />
       </label>
 
+      <div className="mt-4 flex items-center gap-3">
+        <span id="bulusma-saati" className="text-sm text-paper/60">
+          Buluşma saati
+        </span>
+        <div role="group" aria-labelledby="bulusma-saati" className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => onStartTimeChange((t) => shiftTime(t, -STAY_STEP))}
+            aria-label="Buluşmayı 15 dakika öne al"
+            className="w-8 h-8 rounded-full text-paper/60 hover:text-paper hover:bg-dusk text-lg leading-none"
+          >
+            −
+          </button>
+          <output aria-live="polite" className="font-display text-3xl text-lamp tabular-nums min-w-[5.5rem] text-center">
+            {startTime}
+          </output>
+          <button
+            type="button"
+            onClick={() => onStartTimeChange((t) => shiftTime(t, STAY_STEP))}
+            aria-label="Buluşmayı 15 dakika ileri al"
+            className="w-8 h-8 rounded-full text-paper/60 hover:text-paper hover:bg-dusk text-lg leading-none"
+          >
+            +
+          </button>
+        </div>
+      </div>
+
       {route.length === 0 ? (
         <p className="mt-6 text-paper/70 leading-relaxed">
           Soldaki listeden <strong className="text-paper">Rotaya ekle</strong> ile durak ekle. Durakları sürükleyerek
           sıralayabilirsin.
         </p>
       ) : (
-        <Reorder.Group as="ol" axis="y" values={route} onReorder={onReorder} className="route-thread mt-6 space-y-3">
-          {route.map((stop, i) => (
+        <Reorder.Group as="ol" axis="y" values={route} onReorder={onReorder} className="route-thread mt-6 space-y-2">
+          {route.map((stop, i) => {
+            const t = timeline.stops[i];
+            return (
             <Reorder.Item
               key={stop.place_id}
               value={stop}
-              className="relative flex items-start gap-3 cursor-grab active:cursor-grabbing"
+              className="relative cursor-grab active:cursor-grabbing"
             >
+              {t.walk && <WalkLeg walk={t.walk} />}
+              <div className="stop-row flex items-start gap-3">
               <span
                 className="relative z-10 shrink-0 w-8 h-8 rounded-full bg-nar text-white text-sm font-bold grid place-items-center"
                 aria-hidden="true"
               >
                 {i + 1}
               </span>
-              <div className="flex-1 min-w-0 pt-1">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold tabular-nums text-lamp">
+                  {formatTime(t.arrive)} – {formatTime(t.leave)}
+                </p>
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${mapsQuery(stop)}`}
                   target="_blank"
@@ -63,6 +163,7 @@ export default function RoutePanel({
                   {stop.name}
                 </a>
                 {stop.address && <p className="text-sm text-paper/55 truncate">{stop.address}</p>}
+                <StayControl stop={stop} stay={t.stay} onChange={onStayChange} />
               </div>
               <button
                 type="button"
@@ -72,9 +173,18 @@ export default function RoutePanel({
               >
                 ×
               </button>
+              </div>
             </Reorder.Item>
-          ))}
+            );
+          })}
         </Reorder.Group>
+      )}
+
+      {route.length > 0 && (
+        <p className="mt-5 text-paper/80">
+          Akşam <span className="font-semibold text-lamp tabular-nums">{formatTime(timeline.end)}</span> civarı biter
+          {timeline.walkedMeters > 0 && `, toplam ${formatMeters(timeline.walkedMeters)} yürürsünüz`}.
+        </p>
       )}
 
       <label className="block mt-6">

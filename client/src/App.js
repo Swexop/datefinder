@@ -5,6 +5,7 @@ import SearchPanel, { CATEGORIES } from "./components/SearchPanel.js";
 import PlaceCard from "./components/PlaceCard.js";
 import RoutePanel from "./components/RoutePanel.js";
 import Collections from "./components/Collections.js";
+import { stayMinutes, STAY_MIN, STAY_MAX } from "./evening.js";
 
 const SORTERS = {
   rating: (a, b) => (b.rating || 0) - (a.rating || 0),
@@ -12,7 +13,16 @@ const SORTERS = {
   distance: (a, b) => (a.distance_m ?? Infinity) - (b.distance_m ?? Infinity),
 };
 
-const SUGGESTED_DISTRICTS = ["Karaköy", "Moda", "Kuzguncuk", "Bebek"];
+// İlk ekranda önerilen semtler ve her birinin akşam karakteri
+const SUGGESTED_DISTRICTS = [
+  { name: "Karaköy", note: "Rıhtımda kahve, ara sokaklarda galeriler" },
+  { name: "Moda", note: "Sahilde gün batımı, küçük barlar" },
+  { name: "Kuzguncuk", note: "Ahşap evler arasında sakin bir yemek" },
+  { name: "Bebek", note: "Boğaz kıyısında yürüyüş ve tatlı" },
+  { name: "Cihangir", note: "Teraslar, yokuşlar, geç saat kahvesi" },
+  { name: "Balat", note: "Renkli sokaklar, eski kafeler" },
+];
+const DEFAULT_START_TIME = "19:00";
 const SOURCE_STORAGE_KEY = "datefinder.source";
 
 function readStoredSource() {
@@ -37,6 +47,7 @@ export default function App() {
   const [route, setRoute] = useState([]);
   const [routeName, setRouteName] = useState("");
   const [notes, setNotes] = useState("");
+  const [startTime, setStartTime] = useState(DEFAULT_START_TIME);
   const [saving, setSaving] = useState(false);
   const [routeMessage, setRouteMessage] = useState(null); // { type: "ok" | "error", text }
   const [savedRoutes, setSavedRoutes] = useState([]);
@@ -127,9 +138,25 @@ export default function App() {
     handleSearch(district);
   }
 
+  // Kalış süresi mekân türüne göre hesaplandığı için durağa arandığı kategoriyi ekler.
+  function withCategory(place) {
+    return place.category || !lastSearch ? place : { ...place, category: lastSearch.category };
+  }
+
   function addToRoute(place) {
     setRouteMessage(null);
-    setRoute((prev) => (prev.some((x) => x.place_id === place.place_id) ? prev : [...prev, place]));
+    setRoute((prev) => (prev.some((x) => x.place_id === place.place_id) ? prev : [...prev, withCategory(place)]));
+  }
+
+  // Durağın kalış süresini delta dakika kadar değiştirir (15 dk – 4 sa arası).
+  function changeStay(place, delta) {
+    setRoute((prev) =>
+      prev.map((x) =>
+        x.place_id === place.place_id
+          ? { ...x, stay_min: Math.min(STAY_MAX, Math.max(STAY_MIN, stayMinutes(x) + delta)) }
+          : x
+      )
+    );
   }
 
   function removeFromRoute(place) {
@@ -140,7 +167,7 @@ export default function App() {
     setFavorites((prev) =>
       prev.some((f) => f.place_id === place.place_id)
         ? prev.filter((f) => f.place_id !== place.place_id)
-        : [...prev, place]
+        : [...prev, withCategory(place)]
     );
   }
 
@@ -150,7 +177,7 @@ export default function App() {
 
     setSaving(true);
     try {
-      const data = await api.saveRoute({ routeName: routeName.trim(), stops: route, notes });
+      const data = await api.saveRoute({ routeName: routeName.trim(), stops: route, notes, startTime });
       if (data.success) {
         setRouteMessage({ type: "ok", text: `“${data.route.title}” kaydedildi.` });
         setRoute([]);
@@ -170,6 +197,7 @@ export default function App() {
     setRoute(saved.stops);
     setRouteName(saved.title);
     setNotes(saved.notes || "");
+    setStartTime(saved.startTime || DEFAULT_START_TIME);
     setRouteMessage({ type: "ok", text: `“${saved.title}” yüklendi. Değişiklikler yeni rota olarak kaydedilir.` });
   }
 
@@ -248,20 +276,24 @@ export default function App() {
               )}
 
               {!lastSearch && !searchError && (
-                <div className="text-ink/70">
-                  <p>Henüz arama yapmadın. Şuralardan biriyle başlayabilirsin:</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                <div>
+                  <p className="text-ink/70">Nereden başlayacağını bilmiyorsan bir semt seç:</p>
+                  <ul className="mt-4 grid sm:grid-cols-2 gap-x-10 border-t border-mist">
                     {SUGGESTED_DISTRICTS.map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => searchSuggested(d)}
-                        className="font-display text-2xl text-ink hover:text-nar mr-4"
-                      >
-                        {d}
-                      </button>
+                      <li key={d.name} className="border-b border-mist">
+                        <button
+                          type="button"
+                          onClick={() => searchSuggested(d.name)}
+                          className="group w-full text-left py-4"
+                        >
+                          <span className="block font-display text-3xl leading-tight text-ink group-hover:text-nar">
+                            {d.name}
+                          </span>
+                          <span className="block mt-1 text-sm text-ink/60">{d.note}</span>
+                        </button>
+                      </li>
                     ))}
-                  </div>
+                  </ul>
                 </div>
               )}
 
@@ -332,6 +364,9 @@ export default function App() {
             route={route}
             onReorder={setRoute}
             onRemove={removeFromRoute}
+            onStayChange={changeStay}
+            startTime={startTime}
+            onStartTimeChange={setStartTime}
             routeName={routeName}
             onRouteNameChange={setRouteName}
             notes={notes}

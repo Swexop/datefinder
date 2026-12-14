@@ -23,8 +23,8 @@ export async function getSavedRoutes() {
   return res.data.routes || [];
 }
 
-export async function saveRoute({ routeName, stops, notes }) {
-  const res = await api.post("/api/save-route", { routeName, stops, notes });
+export async function saveRoute({ routeName, stops, notes, startTime }) {
+  const res = await api.post("/api/save-route", { routeName, stops, notes, startTime });
   return res.data;
 }
 
