@@ -23,6 +23,12 @@ export async function getSavedRoutes() {
   return res.data.routes || [];
 }
 
+// İki nokta arası yol: { mode, minutes, meters, source, steps, parking, note }
+export async function leg({ from, to, mode, departAt }) {
+  const res = await api.post("/api/leg", { from, to, mode, departAt });
+  return res.data;
+}
+
 export async function geocode(q) {
   const res = await api.get("/api/geocode", { params: { q } });
   return res.data; // { lat, lng, label }

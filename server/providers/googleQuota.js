@@ -24,13 +24,15 @@ function readLimit(name, fallback) {
 const LIMITS = {
   geocode: readLimit('GOOGLE_DAILY_LIMIT_GEOCODE', 100),
   places: readLimit('GOOGLE_DAILY_LIMIT_PLACES', 30),
+  // Routes API: toplu taşıma Essentials (ayda 10.000), trafikli araba Pro (ayda 5.000) ücretsiz.
+  routes: readLimit('GOOGLE_DAILY_LIMIT_ROUTES', 100),
 };
 
-if (LIMITS.geocode === null || LIMITS.places === null) {
+if (LIMITS.geocode === null || LIMITS.places === null || LIMITS.routes === null) {
   console.warn('Uyarı: Google günlük sınırı kapalı. Ücretsiz kotayı aşmamak için Google Cloud\'daki kota ayarına güveniliyor.');
 }
 
-const LABELS = { geocode: 'konum araması', places: 'mekân araması ve yorum özeti' };
+const LABELS = { geocode: 'konum araması', places: 'mekân araması ve yorum özeti', routes: 'ulaşım hesabı' };
 
 function today() {
   // "2026-12-14" biçiminde, Pasifik saatine göre

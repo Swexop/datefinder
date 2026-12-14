@@ -19,8 +19,6 @@ export const STAY_MAX = 240;
 // Yürüme: dakikada ~80 m, sokaklar düz çizgiden ~%30 uzun.
 const WALK_M_PER_MIN = 80;
 const DETOUR = 1.3;
-// Bu süreden uzun yürüyüşlerde araç önerilir.
-export const LONG_WALK_MIN = 30;
 
 export function stayMinutes(stop) {
   return stop.stay_min || STAY_MINUTES[stop.category] || DEFAULT_STAY;
@@ -58,45 +56,54 @@ export function formatDuration(minutes) {
   return m ? `${h} sa ${m} dk` : `${h} sa`;
 }
 
-// Başlangıç noktasından ilk durağa yol. Kısa mesafede yürüyüş, uzunda araç ya da toplu taşıma
-// için kaba bir tahmin: şehir içi ~18 km/sa ortalama ve 10 dk bekleme/aktarma payı.
-const WALKABLE_M = 2000;
-const CITY_M_PER_MIN = 300;
-const CITY_BUFFER_MIN = 10;
-
-export function travelFromStart(start, firstStop) {
-  const a = start && { lat: start.lat, lng: start.lng };
-  const b = firstStop && coords(firstStop);
-  if (!a || !b) return null;
-  const meters = distanceMeters(a, b) * DETOUR;
-  if (meters <= WALKABLE_M) {
-    return { meters, minutes: Math.max(1, Math.round(meters / WALK_M_PER_MIN)), mode: "walk" };
-  }
-  const minutes = Math.round(meters / CITY_M_PER_MIN) + CITY_BUFFER_MIN;
-  return { meters, minutes: Math.ceil(minutes / 5) * 5, mode: "city" };
-}
-
-// Her durak için { arrive, leave, stay, walk: { minutes, meters } | null } döner.
-export function buildTimeline(route, startTime) {
+// Her durak için { arrive, leave, stay, walk: { minutes, meters } | null, depart } döner.
+// legMinutes(i): i. durağa gelen yolun sunucudan hesaplanmış süresi (dk) ya da null.
+// Yoksa kuş uçuşu yürüme tahmini kullanılır.
+export function buildTimeline(route, startTime, legMinutes = () => null) {
   let clock = parseTime(startTime) ?? 19 * 60;
   let walkedMeters = 0;
   const stops = route.map((stop, i) => {
     let walk = null;
+    let depart = null;
     if (i > 0) {
+      depart = clock; // önceki duraktan çıkış
       const a = coords(route[i - 1]);
       const b = coords(stop);
       if (a && b) {
         const meters = distanceMeters(a, b) * DETOUR;
         walk = { meters, minutes: Math.max(1, Math.round(meters / WALK_M_PER_MIN)) };
+        const minutes = legMinutes(i) ?? walk.minutes;
         // Plan saatleri 5 dakikaya yuvarlanır: 20:01 yerine 20:05.
-        clock = Math.ceil((clock + walk.minutes) / 5) * 5;
+        clock = Math.ceil((clock + minutes) / 5) * 5;
         walkedMeters += meters;
       }
     }
     const stay = stayMinutes(stop);
     const arrive = clock;
     clock += stay;
-    return { arrive, leave: clock, stay, walk };
+    return { arrive, leave: clock, stay, walk, depart };
   });
   return { stops, end: clock, walkedMeters };
+}
+
+// Varsayılan ulaşım: 1,5 km'ye kadar yürüyüş, ötesi toplu taşıma
+export const WALK_DEFAULT_LIMIT_M = 1500;
+export function defaultLegMode(a, b) {
+  if (!a || !b) return "walk";
+  return distanceMeters(a, b) * DETOUR <= WALK_DEFAULT_LIMIT_M ? "walk" : "transit";
+}
+
+// "19:40" planı için gerçek bir tarih: bugün, saat çoktan geçtiyse yarın
+export function planDate(minutes) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setMinutes(((minutes % 1440) + 1440) % 1440);
+  if (d.getTime() < Date.now() - 30 * 60 * 1000) d.setDate(d.getDate() + 1);
+  return d;
+}
+
+export function pointOf(placeOrStart) {
+  if (!placeOrStart) return null;
+  if (Number.isFinite(placeOrStart.lat)) return { lat: placeOrStart.lat, lng: placeOrStart.lng };
+  return coords(placeOrStart);
 }

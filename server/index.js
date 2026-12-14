@@ -18,6 +18,7 @@ app.use(express.json({ limit: '100kb' }));
 const google = require('./providers/google');
 const osm = require('./providers/osm');
 const googleQuota = require('./providers/googleQuota');
+const routing = require('./providers/routing');
 
 const OPENAI_KEY = process.env.OPENAI_KEY;
 
@@ -87,6 +88,26 @@ app.get('/api/geocode', async (req, res) => {
     res.json(await osm.geocode(q)); // { lat, lng, label }
   } catch (err) {
     sendError(res, err, 'Adres bulunamadı.');
+  }
+});
+
+// --- İKİ DURAK ARASI ULAŞIM ---
+// { from: {lat,lng}, to: {lat,lng}, mode: 'walk'|'transit'|'drive', departAt: ISO }
+const isPoint = (p) =>
+  p && Number.isFinite(p.lat) && Number.isFinite(p.lng) && Math.abs(p.lat) <= 90 && Math.abs(p.lng) <= 180;
+
+app.post('/api/leg', async (req, res) => {
+  const { from, to, mode, departAt } = req.body || {};
+  if (!isPoint(from) || !isPoint(to)) return res.status(400).json({ error: 'from ve to gerekli' });
+  if (!routing.MODES.includes(mode)) return res.status(400).json({ error: 'geçersiz ulaşım türü' });
+  const when = new Date(departAt);
+  const now = Date.now();
+  // Google toplu taşıma için 7 gün geri, 100 gün ileri kabul ediyor; dışındaysa şimdiki saat.
+  const depart = Number.isFinite(when.getTime()) && when > now - 7 * 864e5 && when < now + 100 * 864e5 ? when : new Date();
+  try {
+    res.json(await routing.leg({ from, to, mode, departAt: depart }));
+  } catch (err) {
+    sendError(res, err, 'Ulaşım bilgisi alınamadı.');
   }
 });
 

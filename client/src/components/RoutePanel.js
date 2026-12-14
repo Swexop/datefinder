@@ -1,40 +1,13 @@
 import React from "react";
 import { Reorder } from "framer-motion";
-import {
-  buildTimeline,
-  formatTime,
-  formatDuration,
-  LONG_WALK_MIN,
-  STAY_STEP,
-  STAY_MIN,
-  STAY_MAX,
-  parseTime,
-  travelFromStart,
-} from "../evening";
+import { formatTime, formatDuration, STAY_STEP, STAY_MIN, STAY_MAX, parseTime } from "../evening";
+import useLegs from "../useLegs";
+import LegRow from "./LegRow";
 
 // Buluşma saatini 15'er dakika kaydırır, gün içinde kalır.
 function shiftTime(text, delta) {
   const t = ((parseTime(text) ?? 19 * 60) + delta + 1440) % 1440;
   return formatTime(t);
-}
-
-const kmFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
-function formatMeters(m) {
-  return m < 1000 ? `${Math.round(m / 50) * 50} m` : `${kmFormat.format(m / 1000)} km`;
-}
-
-// İki durak arasındaki yol: fener çizgisinin yanında yürüme süresi
-function WalkLeg({ walk }) {
-  const long = walk.minutes > LONG_WALK_MIN;
-  return (
-    <p className="walk-leg pl-11 mb-2 text-xs text-paper/50">
-      {long
-        ? `${formatMeters(walk.meters)}, yürüyerek ${formatDuration(walk.minutes)}. Taksi ya da vapur daha iyi olabilir.`
-        : walk.meters < 50
-          ? "Hemen yanında"
-          : `${formatDuration(walk.minutes)} yürüyüş, ${formatMeters(walk.meters)}`}
-    </p>
-  );
 }
 
 // Başlangıç noktası: yazılan adres, o anki konum ya da boş (Google Maps konumdan başlatır)
@@ -69,28 +42,6 @@ function StartPoint({ start, text, status, onTextChange, onResolve, onUseMyLocat
             {start?.current ? "Konumunu yenile" : "Çıkış saati için konumumu kullan"}
           </button>
         )}
-      </p>
-    </div>
-  );
-}
-
-// İlk duraktan önce: ne zaman yola çıkmalı
-function DepartureLeg({ start, travel, arrive }) {
-  const from = start.current ? "Konumundan" : "Çıkış noktasından";
-  const how =
-    travel.mode === "walk"
-      ? `${formatDuration(travel.minutes)} yürüyüş`
-      : `araç ya da toplu taşımayla yaklaşık ${formatDuration(travel.minutes)}`;
-  return (
-    <div className="walk-leg pl-11 mb-2 text-xs text-paper/60">
-      <p>
-        <span className="font-semibold text-lamp tabular-nums">
-          {formatTime(Math.floor((arrive - travel.minutes) / 5) * 5)}
-        </span>{" "}
-        civarı yola çık
-      </p>
-      <p>
-        {from} {formatMeters(travel.meters)}, {how}
       </p>
     </div>
   );
@@ -133,6 +84,7 @@ export default function RoutePanel({
   onReorder,
   onRemove,
   onStayChange,
+  onLegModeChange,
   startTime,
   onStartTimeChange,
   start,
@@ -164,8 +116,7 @@ export default function RoutePanel({
     window.open(url, "_blank", "noopener");
   }
 
-  const timeline = buildTimeline(route, startTime);
-  const departure = route.length > 0 && start ? travelFromStart(start, route[0]) : null;
+  const { timeline, legs, departMinutes } = useLegs(route, start, startTime);
 
   return (
     <section aria-label="Akşamın rotası">
@@ -231,8 +182,15 @@ export default function RoutePanel({
               value={stop}
               className="relative cursor-grab active:cursor-grabbing"
             >
-              {i === 0 && departure && <DepartureLeg start={start} travel={departure} arrive={t.arrive} />}
-              {t.walk && <WalkLeg walk={t.walk} />}
+              {legs[i] && (i > 0 || start) && (
+                <LegRow
+                  leg={legs[i]}
+                  toName={stop.name}
+                  onModeChange={(mode) => onLegModeChange(stop, mode)}
+                  departureAt={i === 0 ? departMinutes(0) : null}
+                  startLabel={start?.current ? "konumundan" : "çıkış noktasından"}
+                />
+              )}
               <div className="stop-row flex items-start gap-3">
               <span
                 className="relative z-10 shrink-0 w-8 h-8 rounded-full bg-nar text-white text-sm font-bold grid place-items-center"
@@ -272,8 +230,7 @@ export default function RoutePanel({
 
       {route.length > 0 && (
         <p className="mt-5 text-paper/80">
-          Akşam <span className="font-semibold text-lamp tabular-nums">{formatTime(timeline.end)}</span> civarı biter
-          {timeline.walkedMeters >= 50 && `, toplam ${formatMeters(timeline.walkedMeters)} yürürsünüz`}.
+          Akşam <span className="font-semibold text-lamp tabular-nums">{formatTime(timeline.end)}</span> civarı biter.
         </p>
       )}
 

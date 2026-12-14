@@ -10,6 +10,7 @@ Bir semt yaz, çevresindeki kafe, restoran, bar, müze ve manzara noktalarını 
 - **İki veri kaynağı:** Puan ve yorumlar için Google, ücretsiz kullanım için OpenStreetMap. Kaynak arayüzden seçilir; Google hata verirse tek tıkla OpenStreetMap ile aranabilir.
 - **Akşamın rotası:** Mekânları rotaya ekle, sürükleyerek sırala, not al, kaydet ve tek tıkla Google Maps'te yol tarifi olarak aç. Kayıtlı rotalar tekrar açılabilir.
 - **Akşamın saatleri:** Buluşma saatini seç; her durağa varış ve çıkış saati, duraklar arası yürüme süresi ve akşamın ne zaman biteceği hesaplanır. Kalış süreleri mekân türüne göre gelir, durak durak değiştirilebilir.
+- **Duraklar arası ulaşım:** her yol için yürüyüş, toplu taşıma ya da araba seçilir; saatler seçilen yola göre kayar. Yürüyüşte gerçek yürüme rotasının süresi, arabada süre ve varış noktasına 500 m içindeki otoparklar, toplu taşımada süre görünür. Google açıksa toplu taşımada hat numaraları, yön, biniş durağı ve kalkış saati; arabada o saatteki trafikle süre de gelir.
 - **Nereden çıkıyorsun?** İsteğe bağlı bir başlangıç adresi yazılırsa ilk durağa yol süresi ve yola çıkış saati tahmin edilir, Google Maps tarifi oradan başlar. Boş bırakılırsa tarif o anki konumdan başlar; çıkış saati için konum izni yalnızca istenirse sorulur ve konum kayda geçmez.
 - **Yorum özeti (Google):** Mekânın Google yorumlarını yapay zekâ ile özetler: sevilenler, şikâyetler ve fiyat değerlendirmesi.
 - **Favoriler, uzaklık ve açılış saatleri;** puan, yorum sayısı ya da uzaklığa göre sıralama.
@@ -25,13 +26,15 @@ Bir semt yaz, çevresindeki kafe, restoran, bar, müze ve manzara noktalarını 
 | Yapay zekâ yorum özeti   | Var (OpenAI anahtarı da gerekir)         | Yok                                              |
 | Açılış saatleri          | Şu an açık / kapalı                      | Haftalık saatler (girilmişse)                    |
 | Maliyet                  | Aylık ücretsiz kota var, kart gerekir    | Ücretsiz, kart gerekmez                          |
+| Toplu taşıma             | Hat numarası, yön, durak, kalkış saati   | Yaklaşık süre                                    |
+| Araba süresi             | O saatteki trafikle                      | Trafiksiz                                        |
 | Gerekli anahtar          | `GOOGLE_API_KEY`                         | `GEOAPIFY_KEY` (önerilir) ya da anahtarsız       |
 
 **OpenStreetMap** aramaları `GEOAPIFY_KEY` varsa [Geoapify](https://www.geoapify.com) üzerinden yapılır (ücretsiz plan: günde 3.000 istek, kart istemez). Anahtar yoksa kamuya açık Nominatim ve Overpass sunucuları kullanılır; bunlar ücretsizdir ama sık sık yoğun olur ya da bazı ağları engeller.
 
-**Google** için Google Cloud projesinde faturalandırma açık olmalı ve Geocoding API ile Places API etkinleştirilmeli. Google her API için aylık ücretsiz kota verir; beklenmedik ücretlere karşı Google Cloud'da **Quotas** sayfasından günlük istek sınırı koymanız önerilir.
+**Google** için Google Cloud projesinde faturalandırma açık olmalı ve Geocoding API ile Places API etkinleştirilmeli; ulaşım bilgisi için Routes API de etkinleştirilmeli. Google her API için aylık ücretsiz kota verir; beklenmedik ücretlere karşı Google Cloud'da **Quotas** sayfasından günlük istek sınırı koymanız önerilir.
 
-Uygulamanın kendi günlük sınırı da vardır: varsayılan olarak günde 100 Geocoding ve 30 Places isteği. Bir arama ikisinden birer, yorum özeti sadece Places'tan bir hak harcar. Sınır dolunca uygulama Google'a istek atmaz ve OpenStreetMap ile aramayı önerir; kalan hak arayüzde Google seçeneğinin altında görünür. Sayaç `server/data/google-usage.json` dosyasında tutulur ve Google'ın kotalarıyla aynı anda, Pasifik saatiyle gece yarısı sıfırlanır.
+Uygulamanın kendi günlük sınırı da vardır: varsayılan olarak günde 100 Geocoding, 30 Places ve 100 Routes isteği. Bir arama ikisinden birer, yorum özeti sadece Places'tan bir hak harcar; toplu taşıma ya da araba için hesaplanan her yol bir Routes hakkı harcar (aynı yol 10 dakika önbellekte kalır). Routes sınırı dolarsa ya da Google ulaşım isteğini reddederse süreler ücretsiz kaynaktan gelir. Sınır dolunca uygulama Google'a istek atmaz ve OpenStreetMap ile aramayı önerir; kalan hak arayüzde Google seçeneğinin altında görünür. Sayaç `server/data/google-usage.json` dosyasında tutulur ve Google'ın kotalarıyla aynı anda, Pasifik saatiyle gece yarısı sıfırlanır.
 
 Bu sınır isteğe bağlıdır: `.env` dosyasına `GOOGLE_DAILY_LIMIT=off` yazmak tamamen kapatır, sınır değişkenlerinden birine `off` ya da `0` yazmak sadece o API'nin sınırını kaldırır. Kapalıyken istekler sayılmaya devam eder ve arayüzde bugünkü kullanım görünür; bu durumda ücret koruması sadece Google Cloud'daki kota ayarına kalır.
 
@@ -67,6 +70,7 @@ Sadece ücretsiz OpenStreetMap ile denemek için `.env` dosyasına bir `GEOAPIFY
 | `GOOGLE_DAILY_LIMIT`         | Hayır | `off` yazılırsa uygulamanın günlük Google sınırı kapanır  |
 | `GOOGLE_DAILY_LIMIT_GEOCODE` | Hayır | Uygulamanın günlük Geocoding sınırı, varsayılan `100`, `off` kapatır |
 | `GOOGLE_DAILY_LIMIT_PLACES`  | Hayır | Uygulamanın günlük Places sınırı, varsayılan `30`, `off` kapatır |
+| `GOOGLE_DAILY_LIMIT_ROUTES`  | Hayır | Uygulamanın günlük Routes (ulaşım) sınırı, varsayılan `100`, `off` kapatır |
 | `PORT`           | Hayır      | Sunucu portu, varsayılan `4000`                                        |
 | `CLIENT_ORIGIN`  | Hayır      | İstemcinin adresi (CORS), varsayılan `http://localhost:1234`           |
 
@@ -83,6 +87,7 @@ server/                 Express sunucusu
   index.js              API uçları
   providers/google.js   Google Geocoding + Places
   providers/osm.js      Geoapify / Nominatim + Overpass
+  providers/routing.js  Duraklar arası ulaşım (Google Routes, Geoapify)
   data/routes.json      Kayıtlı rotalar (çalışırken oluşur, git'e girmez)
 ```
 
@@ -94,6 +99,7 @@ server/                 Express sunucusu
 | `POST /api/search`              | `{ location, category, source: "google" \| "osm" }`    |
 | `GET /api/analyze-place/:id`    | Google mekânının yorumları ve yapay zekâ özeti         |
 | `GET /api/geocode?q=`           | Adresi koordinata çevirir (OpenStreetMap; Google kotası harcanmaz) |
+| `POST /api/leg`                 | `{ from, to, mode: "walk" \| "transit" \| "drive", departAt }`: süre, hatlar, otoparklar |
 | `GET /api/routes`               | Kayıtlı rotalar                                        |
 | `POST /api/save-route`          | `{ routeName, stops, notes }`                          |
 | `DELETE /api/routes/:id`        | Rotayı sil                                             |

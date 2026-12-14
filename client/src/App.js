@@ -209,6 +209,11 @@ export default function App() {
     );
   }
 
+  // Bu durağa nasıl gidileceği: walk | transit | drive
+  function changeLegMode(place, mode) {
+    setRoute((prev) => prev.map((x) => (x.place_id === place.place_id ? { ...x, leg_mode: mode } : x)));
+  }
+
   function removeFromRoute(place) {
     setRoute((prev) => prev.filter((x) => x.place_id !== place.place_id));
   }
@@ -425,6 +430,7 @@ export default function App() {
             onReorder={setRoute}
             onRemove={removeFromRoute}
             onStayChange={changeStay}
+            onLegModeChange={changeLegMode}
             startTime={startTime}
             onStartTimeChange={setStartTime}
             start={start}
