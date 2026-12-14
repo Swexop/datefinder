@@ -78,7 +78,15 @@ async function searchPlaces(location, category) {
 
 async function getPlaceDetails(placeId) {
   await quota.reserve(['places']);
-  const fields = ['price_level', 'rating', 'user_ratings_total', 'reviews', 'formatted_address', 'name'].join(',');
+  // Rezervasyon ve "neler servis ediliyor" alanları yorumlarla aynı (Atmosphere) veri grubunda,
+  // url (Google Maps sayfası) temel veride: ek ücret yok. Web sitesi ve telefon ayrı ücretli
+  // Contact Data grubunda olduğu için istenmez; Maps sayfasında menüyle birlikte görünür.
+  const fields = [
+    'price_level', 'rating', 'user_ratings_total', 'reviews', 'formatted_address', 'name', 'url',
+    'reservable', 'takeout', 'delivery', 'editorial_summary',
+    'serves_breakfast', 'serves_brunch', 'serves_lunch', 'serves_dinner',
+    'serves_beer', 'serves_wine', 'serves_vegetarian_food',
+  ].join(',');
   const res = await axios.get('https://maps.googleapis.com/maps/api/place/details/json', {
     params: { place_id: placeId, key: KEY, fields, language: 'tr' },
   });

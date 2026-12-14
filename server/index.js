@@ -259,9 +259,19 @@ app.get('/api/analyze-place/:placeId', async (req, res) => {
       analysis = { summary: 'AI özeti alınamadı.', positives: [], negatives: [], price_assessment: '', top_concerns: [], analyzedCount: reviews.length };
     }
 
+    const SERVES = ['breakfast', 'brunch', 'lunch', 'dinner', 'beer', 'wine', 'vegetarian_food'];
+    const mapsUrl = /^https:\/\/maps\.google\.com\//.test(details.url || '') ? details.url : null;
     const body = {
       success: true,
-      place: { place_id: placeId, name: details.name, address: details.formatted_address, rating, user_ratings_total, price_level },
+      place: {
+        place_id: placeId, name: details.name, address: details.formatted_address, rating, user_ratings_total, price_level,
+        maps_url: mapsUrl,
+        reservable: typeof details.reservable === 'boolean' ? details.reservable : null,
+        serves: SERVES.filter((k) => details[`serves_${k}`] === true),
+        takeout: details.takeout ?? null,
+        delivery: details.delivery ?? null,
+        editorial_summary: details.editorial_summary?.overview || null,
+      },
       analysis,
       reviews
     };

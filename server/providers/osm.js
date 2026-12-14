@@ -297,6 +297,27 @@ function dedupe(places) {
 
 const FALLBACK_NAMES = { viewpoint: 'Seyir noktası', park: 'Park' };
 
+// Sadece http(s) bağlantıları; şemasız "ornek.com" yazılmışsa https eklenir.
+function safeUrl(value) {
+  const text = String(value || '').trim().split(';')[0].trim();
+  if (!text) return null;
+  const url = /^https?:\/\//i.test(text) ? text : /^[a-z0-9.-]+\.[a-z]{2,}(\/|$)/i.test(text) ? `https://${text}` : null;
+  try {
+    return url && ['http:', 'https:'].includes(new URL(url).protocol) ? url : null;
+  } catch {
+    return null;
+  }
+}
+
+// Telefon: rakam, boşluk, +, -, parantez dışında bir şey varsa gösterilmez
+function safePhone(value) {
+  const text = String(value || '').split(';')[0].trim();
+  return /^\+?[\d\s()-]{7,20}$/.test(text) ? text : null;
+}
+
+// OSM reservation etiketi: yes | no | required | recommended
+const RESERVATION = new Set(['yes', 'no', 'required', 'recommended']);
+
 function toPlace(origin, item) {
   const { tags } = item;
   if (item.lat == null || item.lng == null) return null;
@@ -309,7 +330,11 @@ function toPlace(origin, item) {
     geometry: { location: { lat: item.lat, lng: item.lng } },
     distance_m: distanceMeters(origin, { lat: item.lat, lng: item.lng }),
     opening_hours_text: tags.opening_hours || null,
-    website: tags.website || tags['contact:website'] || null,
+    website: safeUrl(tags.website || tags['contact:website']),
+    menu_url: safeUrl(tags['website:menu'] || tags['menu:url'] || tags['url:menu'] || tags['contact:menu']),
+    phone: safePhone(tags.phone || tags['contact:phone']),
+    reservation: RESERVATION.has(tags.reservation) ? tags.reservation : null,
+    cuisine: tags.cuisine ? String(tags.cuisine).split(';').map((c) => c.trim()).filter(Boolean).slice(0, 3) : [],
     outdoor_seating: tags.outdoor_seating === 'yes',
     kind: kind || tags.amenity || null,
     hasName: Boolean(tags.name),

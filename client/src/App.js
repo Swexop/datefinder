@@ -286,7 +286,19 @@ export default function App() {
     try {
       const data = await api.analyzePlace(place.place_id);
       if (data.success) {
-        patchResult(place.place_id, { analysis: data.analysis, price_level: data.place.price_level });
+        const p = data.place;
+        patchResult(place.place_id, {
+          analysis: data.analysis,
+          price_level: p.price_level,
+          details: {
+            maps_url: p.maps_url,
+            reservable: p.reservable,
+            serves: p.serves || [],
+            takeout: p.takeout,
+            delivery: p.delivery,
+            editorial_summary: p.editorial_summary,
+          },
+        });
       }
     } catch (err) {
       console.warn(err);
