@@ -1,230 +1,18 @@
-//const express = require("express");
-//const axios = require("axios");
-//const cors = require("cors");
-//const fs = require("fs-extra");   // EKLENDİ
-//const path = require("path");     // EKLENDİ
-//require("dotenv").config();
-//
-//const ROUTES_FILE = path.join(__dirname, "routes.json");  // EKLENDİ
-//
-//const app = express();
-//app.use(cors());
-//app.use(express.json());
-//
-//const KEY = process.env.GOOGLE_API_KEY;
-//if (!KEY) console.warn("GOOGLE_API_KEY ayarlı değil. /api/mock kullanabilirsiniz");
-//
-//// Helper: Geocode
-//async function geocode(location) {
-//  const res = await axios.get("https://maps.googleapis.com/maps/api/geocode/json", {
-//    params: { address: location, key: KEY },
-//  });
-//  if (!res.data.results || res.data.status !== "OK")
-//    throw new Error("Geocode başarısız");
-//  return res.data.results[0].geometry.location;
-//}
-//
-//// Helper: Nearby search
-//async function nearbySearch(lat, lng, keyword, type, radius = 3000) {
-//  const res = await axios.get("https://maps.googleapis.com/maps/api/place/nearbysearch/json", {
-//    params: { key: KEY, location: `${lat},${lng}`, radius, type, keyword, language: "tr" },
-//  });
-//  return res.data.results || [];
-//}
-//
-//// --- SAVE ROUTE ---
-//app.post('/api/save-route', async (req, res) => {
-//  try {
-//    const { routeName, stops, notes } = req.body || {};
-//
-//    if (!Array.isArray(stops) || stops.length < 2) {
-//      return res.status(400).json({ success: false, error: 'stops (>=2) required' });
-//    }
-//
-//    let routes = [];
-//    try {
-//      routes = await fs.readJson(ROUTES_FILE);
-//      if (!Array.isArray(routes)) routes = [];
-//    } catch (e) {
-//      routes = [];
-//    }
-//
-//    const newRoute = {
-//      id: Date.now().toString(),
-//      title: routeName || `Route ${new Date().toISOString()}`,
-//      stops,
-//      notes: notes || '',
-//      createdAt: new Date().toISOString()
-//    };
-//
-//    routes.push(newRoute);
-//    await fs.writeJson(ROUTES_FILE, routes, { spaces: 2 });
-//
-//    return res.json({ success: true, route: newRoute });
-//  } catch (err) {
-//    console.error(err);
-//    return res.status(500).json({ success: false, error: 'save failed' });
-//  }
-//});
-//
-//// --- SEARCH ---
-//app.post("/api/search", async (req, res) => {
-//  try {
-//    const { location, category, minRating = 0, minReviews = 0 } = req.body;
-//    if (!location) return res.status(400).json({ error: "location gerekli" });
-//    if (!KEY) return res.status(500).json({ error: "GOOGLE_API_KEY eksik" });
-//
-//    const { lat, lng } = await geocode(location);
-//
-//    const mapping = {
-//      cafe: { type: "cafe" },
-//      restaurant: { type: "restaurant" },
-//      bar: { type: "bar" },
-//      museum: { type: "museum" },
-//      patisserie: { keyword: "patisserie|bakery|dessert" },
-//      scenic: { keyword: "view|seaside|panorama|lookout" },
-//      romantic: { keyword: "romantic|cozy|intimate" },
-//    };
-//    const mapEntry = mapping[category] || {};
-//    const placesRaw = await nearbySearch(lat, lng, mapEntry.keyword, mapEntry.type);
-//
-//    const places = placesRaw.map((p) => ({
-//      place_id: p.place_id,
-//      name: p.name,
-//      address: p.vicinity,
-//      rating: p.rating || 0,
-//      user_ratings_total: p.user_ratings_total || 0,
-//      finalScore: Math.round(
-//        ((p.rating || 0) / 5) * 100 * 0.5 +
-//        Math.min(100, Math.log10((p.user_ratings_total || 0) + 1) * 20) * 0.3 +
-//        100 * 0.2
-//      ),
-//      geometry: p.geometry,
-//      opening_hours: p.opening_hours || null,
-//    }));
-//
-//    const filtered = places
-//      .filter(p => p.rating >= minRating && p.user_ratings_total >= minReviews)
-//      .sort((a, b) => b.finalScore - a.finalScore);
-//
-//    res.json({ origin: { lat, lng }, results: filtered.slice(0, 20) });
-//  } catch (err) {
-//    console.error(err.message || err);
-//    res.status(500).json({ error: err.message || "server error" });
-//  }
-//});
-//
-//// --- GET ROUTES ---
-//app.get("/api/routes", async (req, res) => {
-//  try {
-//    let routes = [];
-//    try {
-//      routes = await fs.readJson(ROUTES_FILE);
-//      if (!Array.isArray(routes)) routes = [];
-//    } catch (e) {
-//      routes = [];
-//    }
-//
-//    res.json({ routes });
-//  } catch (err) {
-//    console.error(err);
-//    res.status(500).json({ routes: [] });
-//  }
-//});
-//
-//
-//
-//// --- GET /api/get-routes ---
-//// Kaydedilmiş rotaları al
-//app.get("/api/get-routes", async (req, res) => {
-//  try {
-//    let routes = [];
-//    try {
-//      routes = await fs.readJson(ROUTES_FILE);
-//      if (!Array.isArray(routes)) routes = [];
-//    } catch (e) {
-//      routes = [];
-//    }
-//    res.json({ routes });
-//  } catch (err) {
-//    console.error(err);
-//    res.status(500).json({ error: "cannot read routes" });
-//  }
-//});
-//
-//// DELETE /api/routes/:id
-//app.delete("/api/routes/:id", async (req, res) => {
-//  const { id } = req.params;
-//
-//  try {
-//    let routes = [];
-//    try {
-//      routes = await fs.readJson(ROUTES_FILE);
-//      if (!Array.isArray(routes)) routes = [];
-//    } catch {
-//      routes = [];
-//    }
-//
-//    const newRoutes = routes.filter(r => r.id !== id);
-//    await fs.writeJson(ROUTES_FILE, newRoutes, { spaces: 2 });
-//
-//    res.json({ success: true });
-//  } catch (err) {
-//    console.error(err);
-//    res.status(500).json({ success: false, error: "delete failed" });
-//  }
-//});
-//
-//// --- POST /api/create-route ---
-//// Örnek rota oluştur (frontend “Rotayı Oluştur” butonu için)
-//app.post("/api/create-route", async (req, res) => {
-//  const { routeName, stops, notes } = req.body || {};
-//  if (!Array.isArray(stops) || stops.length < 2) {
-//    return res.status(400).json({ success: false, error: "stops (>=2) required" });
-//  }
-//
-//  try {
-//    let routes = [];
-//    try {
-//      routes = await fs.readJson(ROUTES_FILE);
-//      if (!Array.isArray(routes)) routes = [];
-//    } catch (e) {
-//      routes = [];
-//    }
-//
-//    const newRoute = {
-//      id: Date.now().toString(),
-//      title: routeName || `Route ${new Date().toISOString()}`,
-//      stops,
-//      notes: notes || "",
-//      createdAt: new Date().toISOString(),
-//      created: true // Oluşturuldu flag
-//    };
-//
-//    routes.push(newRoute);
-//    await fs.writeJson(ROUTES_FILE, routes, { spaces: 2 });
-//
-//    res.json({ success: true, route: newRoute });
-//  } catch (err) {
-//    console.error(err);
-//    res.status(500).json({ success: false, error: "create failed" });
-//  }
-//});
-//
-//app.listen(4000, () => console.log("Server running on http://localhost:4000"));
-
-
-// server/index.js
 const express = require('express');
 const axios = require('axios');
 const cors = require('cors');
-require('dotenv').config();
 const fs = require('fs-extra');
 const path = require('path');
+require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+// Sadece kendi istemcimizin (Parcel varsayılanı: 1234) istek atmasına izin ver.
+const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN || 'http://localhost:1234,http://127.0.0.1:1234')
+  .split(',')
+  .map((o) => o.trim());
+
+app.use(cors({ origin: CLIENT_ORIGINS }));
+app.use(express.json({ limit: '100kb' }));
 
 const KEY = process.env.GOOGLE_API_KEY;
 const OPENAI_KEY = process.env.OPENAI_KEY;
@@ -232,14 +20,29 @@ const OPENAI_KEY = process.env.OPENAI_KEY;
 if (!KEY) console.warn('WARNING: GOOGLE_API_KEY not set — some endpoints will fail');
 if (!OPENAI_KEY) console.warn('WARNING: OPENAI_KEY not set — AI features will fail');
 
-const ROUTES_FILE = path.join(__dirname, 'routes.json');
+const ROUTES_FILE = path.join(__dirname, 'data', 'routes.json');
+
+async function readRoutes() {
+  try {
+    const routes = await fs.readJson(ROUTES_FILE);
+    return Array.isArray(routes) ? routes : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeRoutes(routes) {
+  await fs.outputJson(ROUTES_FILE, routes, { spaces: 2 });
+}
 
 // Helper: Geocode
 async function geocode(location) {
   const res = await axios.get('https://maps.googleapis.com/maps/api/geocode/json', {
     params: { address: location, key: KEY },
   });
-  if (!res.data.results || res.data.status !== 'OK') throw new Error('Geocode başarısız');
+  if (!res.data.results || res.data.status !== 'OK') {
+    throw new Error(`Geocode başarısız: ${res.data.status} ${res.data.error_message || ''}`.trim());
+  }
   return res.data.results[0].geometry.location;
 }
 
@@ -300,10 +103,11 @@ app.post('/api/save-route', async (req, res) => {
     if (!Array.isArray(stops) || stops.length < 2) {
       return res.status(400).json({ success: false, error: 'stops (>=2) required' });
     }
+    if (stops.length > 25 || String(notes || '').length > 2000 || String(routeName || '').length > 200) {
+      return res.status(400).json({ success: false, error: 'rota çok büyük' });
+    }
 
-    let routes = [];
-    try { routes = await fs.readJson(ROUTES_FILE); } catch (e) { routes = []; }
-
+    const routes = await readRoutes();
     const newRoute = {
       id: Date.now().toString(),
       title: routeName || `Route ${new Date().toISOString()}`,
@@ -313,7 +117,7 @@ app.post('/api/save-route', async (req, res) => {
     };
 
     routes.push(newRoute);
-    await fs.writeJson(ROUTES_FILE, routes, { spaces: 2 });
+    await writeRoutes(routes);
 
     return res.json({ success: true, route: newRoute });
   } catch (err) {
@@ -324,25 +128,15 @@ app.post('/api/save-route', async (req, res) => {
 
 // --- GET ROUTES ---
 app.get("/api/routes", async (req, res) => {
-  try {
-    let routes = [];
-    try { routes = await fs.readJson(ROUTES_FILE); } catch (e) { routes = []; }
-    res.json({ routes });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ routes: [] });
-  }
+  res.json({ routes: await readRoutes() });
 });
 
 // --- DELETE ROUTE ---
 app.delete("/api/routes/:id", async (req, res) => {
   const { id } = req.params;
   try {
-    let routes = [];
-    try { routes = await fs.readJson(ROUTES_FILE); } catch { routes = []; }
-
-    const newRoutes = routes.filter(r => r.id !== id);
-    await fs.writeJson(ROUTES_FILE, newRoutes, { spaces: 2 });
+    const routes = await readRoutes();
+    await writeRoutes(routes.filter((r) => r.id !== id));
 
     res.json({ success: true });
   } catch (err) {
@@ -421,10 +215,19 @@ async function analyzeReviewsWithOpenAI(reviewsArray = [], placeName = '') {
   }
 }
 
+const ANALYSIS_TTL_MS = 24 * 60 * 60 * 1000;
+const analysisCache = new Map(); // placeId -> { at, body }
+
 app.get('/api/analyze-place/:placeId', async (req, res) => {
   try {
     const placeId = req.params.placeId;
-    if (!placeId) return res.status(400).json({ success: false, error: 'placeId required' });
+    if (!/^[A-Za-z0-9_-]{10,300}$/.test(placeId)) {
+      return res.status(400).json({ success: false, error: 'geçersiz placeId' });
+    }
+
+    // Aynı mekân için tekrar tekrar ücretli Google/OpenAI çağrısı yapma.
+    const cached = analysisCache.get(placeId);
+    if (cached && Date.now() - cached.at < ANALYSIS_TTL_MS) return res.json(cached.body);
 
     const details = await getPlaceDetails(placeId);
     const price_level = details.price_level ?? null;
@@ -439,36 +242,17 @@ app.get('/api/analyze-place/:placeId', async (req, res) => {
       analysis = { summary: 'AI özeti alınamadı.', positives: [], negatives: [], price_assessment: '', top_concerns: [], analyzedCount: reviews.length };
     }
 
-    res.json({
+    const body = {
       success: true,
       place: { place_id: placeId, name: details.name, address: details.formatted_address, rating, user_ratings_total, price_level },
       analysis,
       reviews
-    });
+    };
+    analysisCache.set(placeId, { at: Date.now(), body });
+    res.json(body);
   } catch (err) {
     console.error(err);
     res.status(500).json({ success: false, error: err.message || 'server error' });
-  }
-});
-
-app.get("/api/test-openai", async (req, res) => {
-  try {
-    const resp = await axios.post(
-      'https://api.openai.com/v1/chat/completions',
-      {
-        model: 'gpt-4o-mini',
-        messages: [
-          { role: 'system', content: "Kısa bir özet hazırla." },
-          { role: 'user', content: "Merhaba, bu bir testtir." }
-        ],
-        max_tokens: 100
-      },
-      { headers: { Authorization: `Bearer ${process.env.OPENAI_KEY}` } }
-    );
-    res.json(resp.data);
-  } catch (err) {
-    console.error(err.response?.data || err.message);
-    res.status(500).json({ error: err.response?.data || err.message });
   }
 });
 
