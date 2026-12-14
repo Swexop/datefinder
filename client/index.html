@@ -61,7 +61,49 @@
         top: -2px;
         bottom: -10px;
       }
+      /* Arka plan: soldaki metin alanında görünmez, sağa doğru belirir */
+      .backdrop {
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, transparent 30%, #000 80%);
+        mask-image: linear-gradient(to right, transparent 0%, transparent 30%, #000 80%);
+        opacity: 0;
+        animation: backdrop-in 2.4s ease-out 0.3s forwards;
+      }
+      .backdrop-routes {
+        opacity: 0.22;
+      }
+      .backdrop-route {
+        animation: route-drift 60s linear infinite;
+      }
+      .backdrop-lamp {
+        opacity: 0.25;
+        animation: lamp-glow 7s ease-in-out infinite;
+      }
+      @keyframes backdrop-in {
+        to {
+          opacity: 1;
+        }
+      }
+      @keyframes route-drift {
+        to {
+          stroke-dashoffset: -420;
+        }
+      }
+      @keyframes lamp-glow {
+        0%,
+        100% {
+          opacity: 0.2;
+        }
+        50% {
+          opacity: 0.7;
+        }
+      }
       @media (prefers-reduced-motion: reduce) {
+        .backdrop {
+          opacity: 1;
+        }
+        .backdrop-lamp {
+          opacity: 0.45;
+        }
         * {
           animation: none !important;
           transition: none !important;

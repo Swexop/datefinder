@@ -5,6 +5,7 @@ import SearchPanel, { CATEGORIES } from "./components/SearchPanel.js";
 import PlaceCard from "./components/PlaceCard.js";
 import RoutePanel from "./components/RoutePanel.js";
 import Collections from "./components/Collections.js";
+import Backdrop from "./components/Backdrop.js";
 import { stayMinutes, STAY_MIN, STAY_MAX } from "./evening.js";
 
 const SORTERS = {
@@ -296,7 +297,8 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-paper text-ink font-sans lg:grid lg:grid-cols-[minmax(0,1fr)_26rem]">
-        <main className="px-5 sm:px-10 pt-8 pb-24 sm:pt-12 lg:pb-12 lg:h-screen lg:overflow-y-auto">
+        <Backdrop />
+        <main className="relative z-10 px-5 sm:px-10 pt-8 pb-24 sm:pt-12 lg:pb-12 lg:h-screen lg:overflow-y-auto">
           <div className="max-w-3xl">
             <header>
               <h1 className="font-display text-5xl sm:text-6xl leading-none">DateFinder</h1>
@@ -417,7 +419,7 @@ export default function App() {
           </a>
         )}
 
-        <aside id="rota" className="on-ink bg-ink text-paper px-6 sm:px-8 py-8 sm:py-12 lg:h-screen lg:overflow-y-auto">
+        <aside id="rota" className="relative z-10 on-ink bg-ink text-paper px-6 sm:px-8 py-8 sm:py-12 lg:h-screen lg:overflow-y-auto">
           <RoutePanel
             route={route}
             onReorder={setRoute}
