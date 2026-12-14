@@ -258,4 +258,4 @@ async function searchPlaces(location, category) {
   return { origin, results: results.slice(0, MAX_RESULTS) };
 }
 
-module.exports = { searchPlaces, backend };
+module.exports = { searchPlaces, geocode, backend };

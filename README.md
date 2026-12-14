@@ -10,6 +10,7 @@ Bir semt yaz, çevresindeki kafe, restoran, bar, müze ve manzara noktalarını 
 - **İki veri kaynağı:** Puan ve yorumlar için Google, ücretsiz kullanım için OpenStreetMap. Kaynak arayüzden seçilir; Google hata verirse tek tıkla OpenStreetMap ile aranabilir.
 - **Akşamın rotası:** Mekânları rotaya ekle, sürükleyerek sırala, not al, kaydet ve tek tıkla Google Maps'te yol tarifi olarak aç. Kayıtlı rotalar tekrar açılabilir.
 - **Akşamın saatleri:** Buluşma saatini seç; her durağa varış ve çıkış saati, duraklar arası yürüme süresi ve akşamın ne zaman biteceği hesaplanır. Kalış süreleri mekân türüne göre gelir, durak durak değiştirilebilir.
+- **Nereden çıkıyorsun?** İsteğe bağlı bir başlangıç adresi yazılırsa ilk durağa yol süresi ve yola çıkış saati tahmin edilir, Google Maps tarifi oradan başlar. Boş bırakılırsa tarif o anki konumdan başlar; çıkış saati için konum izni yalnızca istenirse sorulur ve konum kayda geçmez.
 - **Yorum özeti (Google):** Mekânın Google yorumlarını yapay zekâ ile özetler: sevilenler, şikâyetler ve fiyat değerlendirmesi.
 - **Favoriler, uzaklık ve açılış saatleri;** puan, yorum sayısı ya da uzaklığa göre sıralama.
 - Mobil uyumlu arayüz, klavye ile kullanım ve azaltılmış hareket tercihi desteği.
@@ -92,6 +93,7 @@ server/                 Express sunucusu
 | `GET /api/providers`            | Hangi veri kaynaklarının ayarlı olduğu                 |
 | `POST /api/search`              | `{ location, category, source: "google" \| "osm" }`    |
 | `GET /api/analyze-place/:id`    | Google mekânının yorumları ve yapay zekâ özeti         |
+| `GET /api/geocode?q=`           | Adresi koordinata çevirir (OpenStreetMap; Google kotası harcanmaz) |
 | `GET /api/routes`               | Kayıtlı rotalar                                        |
 | `POST /api/save-route`          | `{ routeName, stops, notes }`                          |
 | `DELETE /api/routes/:id`        | Rotayı sil                                             |

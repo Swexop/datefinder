@@ -9,6 +9,7 @@ import {
   STAY_MIN,
   STAY_MAX,
   parseTime,
+  travelFromStart,
 } from "../evening";
 
 // Buluşma saatini 15'er dakika kaydırır, gün içinde kalır.
@@ -29,8 +30,69 @@ function WalkLeg({ walk }) {
     <p className="walk-leg pl-11 mb-2 text-xs text-paper/50">
       {long
         ? `${formatMeters(walk.meters)}, yürüyerek ${formatDuration(walk.minutes)}. Taksi ya da vapur daha iyi olabilir.`
-        : `${formatDuration(walk.minutes)} yürüyüş, ${formatMeters(walk.meters)}`}
+        : walk.meters < 50
+          ? "Hemen yanında"
+          : `${formatDuration(walk.minutes)} yürüyüş, ${formatMeters(walk.meters)}`}
     </p>
+  );
+}
+
+// Başlangıç noktası: yazılan adres, o anki konum ya da boş (Google Maps konumdan başlatır)
+function StartPoint({ start, text, status, onTextChange, onResolve, onUseMyLocation }) {
+  return (
+    <div className="mt-4">
+      <label htmlFor="baslangic" className="block text-sm text-paper/60">
+        Nereden çıkıyorsun?
+      </label>
+      <input
+        id="baslangic"
+        type="text"
+        value={text}
+        placeholder={start?.current ? "Konumun kullanılıyor" : "Boş bırakırsan konumundan"}
+        onChange={(e) => onTextChange(e.target.value)}
+        onBlur={onResolve}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            onResolve();
+          }
+        }}
+        maxLength={120}
+        className="mt-1 w-full bg-transparent text-paper placeholder:text-paper/35 border-b border-paper/20 pb-1.5 focus:outline-none focus-visible:border-lamp"
+      />
+      <p aria-live="polite" className="mt-1.5 text-xs min-h-[1rem]">
+        {status?.loading && <span className="text-paper/60">Aranıyor…</span>}
+        {status?.error && <span className="text-lamp">{status.error}</span>}
+        {!status && start && !start.current && <span className="text-paper/60">{start.label}</span>}
+        {!status && !text && (
+          <button type="button" onClick={onUseMyLocation} className="text-paper/70 underline underline-offset-2 hover:text-paper">
+            {start?.current ? "Konumunu yenile" : "Çıkış saati için konumumu kullan"}
+          </button>
+        )}
+      </p>
+    </div>
+  );
+}
+
+// İlk duraktan önce: ne zaman yola çıkmalı
+function DepartureLeg({ start, travel, arrive }) {
+  const from = start.current ? "Konumundan" : "Çıkış noktasından";
+  const how =
+    travel.mode === "walk"
+      ? `${formatDuration(travel.minutes)} yürüyüş`
+      : `araç ya da toplu taşımayla yaklaşık ${formatDuration(travel.minutes)}`;
+  return (
+    <div className="walk-leg pl-11 mb-2 text-xs text-paper/60">
+      <p>
+        <span className="font-semibold text-lamp tabular-nums">
+          {formatTime(Math.floor((arrive - travel.minutes) / 5) * 5)}
+        </span>{" "}
+        civarı yola çık
+      </p>
+      <p>
+        {from} {formatMeters(travel.meters)}, {how}
+      </p>
+    </div>
   );
 }
 
@@ -73,6 +135,12 @@ export default function RoutePanel({
   onStayChange,
   startTime,
   onStartTimeChange,
+  start,
+  startText,
+  startStatus,
+  onStartTextChange,
+  onStartResolve,
+  onUseMyLocation,
   routeName,
   onRouteNameChange,
   notes,
@@ -81,11 +149,23 @@ export default function RoutePanel({
   saving,
   message,
 }) {
+  // Adres yazıldıysa tarif oradan başlar. Yazılmadıysa başlangıç verilmez ve Google Maps
+  // o anki konumu kullanır (Maps URLs: origin boşsa kullanıcının konumu).
   function openInGoogleMaps() {
-    window.open("https://www.google.com/maps/dir/" + route.map(mapsQuery).join("/"), "_blank", "noopener");
+    let url;
+    if (start && !start.current) {
+      url = "https://www.google.com/maps/dir/" + [encodeURIComponent(start.query), ...route.map(mapsQuery)].join("/");
+    } else {
+      const text = (p) => `${p.name} ${p.address || ""}`.trim();
+      const params = new URLSearchParams({ api: "1", destination: text(route[route.length - 1]) });
+      if (route.length > 1) params.set("waypoints", route.slice(0, -1).map(text).join("|"));
+      url = "https://www.google.com/maps/dir/?" + params.toString();
+    }
+    window.open(url, "_blank", "noopener");
   }
 
   const timeline = buildTimeline(route, startTime);
+  const departure = route.length > 0 && start ? travelFromStart(start, route[0]) : null;
 
   return (
     <section aria-label="Akşamın rotası">
@@ -127,6 +207,15 @@ export default function RoutePanel({
         </div>
       </div>
 
+      <StartPoint
+        start={start}
+        text={startText}
+        status={startStatus}
+        onTextChange={onStartTextChange}
+        onResolve={onStartResolve}
+        onUseMyLocation={onUseMyLocation}
+      />
+
       {route.length === 0 ? (
         <p className="mt-6 text-paper/70 leading-relaxed">
           Soldaki listeden <strong className="text-paper">Rotaya ekle</strong> ile durak ekle. Durakları sürükleyerek
@@ -142,6 +231,7 @@ export default function RoutePanel({
               value={stop}
               className="relative cursor-grab active:cursor-grabbing"
             >
+              {i === 0 && departure && <DepartureLeg start={start} travel={departure} arrive={t.arrive} />}
               {t.walk && <WalkLeg walk={t.walk} />}
               <div className="stop-row flex items-start gap-3">
               <span
@@ -183,7 +273,7 @@ export default function RoutePanel({
       {route.length > 0 && (
         <p className="mt-5 text-paper/80">
           Akşam <span className="font-semibold text-lamp tabular-nums">{formatTime(timeline.end)}</span> civarı biter
-          {timeline.walkedMeters > 0 && `, toplam ${formatMeters(timeline.walkedMeters)} yürürsünüz`}.
+          {timeline.walkedMeters >= 50 && `, toplam ${formatMeters(timeline.walkedMeters)} yürürsünüz`}.
         </p>
       )}
 

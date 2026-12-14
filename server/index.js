@@ -78,10 +78,32 @@ app.post('/api/search', async (req, res) => {
   }
 });
 
+// --- ADRES ÇÖZME (rotanın başlangıç noktası için) ---
+// Google kotasını harcamamak için her zaman OpenStreetMap tarafı kullanılır.
+app.get('/api/geocode', async (req, res) => {
+  const q = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+  if (!q || q.length > 120) return res.status(400).json({ error: 'q gerekli' });
+  try {
+    res.json(await osm.geocode(q)); // { lat, lng, label }
+  } catch (err) {
+    sendError(res, err, 'Adres bulunamadı.');
+  }
+});
+
+// Rotanın başlangıç adresi: sadece beklenen alanlar, makul uzunlukta.
+// (O anki konum hiç gönderilmez; kayıtlara yalnızca kullanıcının yazdığı adres girer.)
+function cleanStart(start) {
+  if (!start || typeof start !== 'object') return null;
+  const { query, label, lat, lng } = start;
+  if (typeof query !== 'string' || !query.trim() || query.length > 120) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  return { query: query.trim(), label: typeof label === 'string' ? label.slice(0, 120) : query.trim(), lat, lng };
+}
+
 // --- SAVE ROUTE ---
 app.post('/api/save-route', async (req, res) => {
   try {
-    const { routeName, stops, notes, startTime } = req.body || {};
+    const { routeName, stops, notes, startTime, start } = req.body || {};
     if (!Array.isArray(stops) || stops.length < 2) {
       return res.status(400).json({ success: false, error: 'stops (>=2) required' });
     }
@@ -96,6 +118,7 @@ app.post('/api/save-route', async (req, res) => {
       stops,
       notes: notes || '',
       startTime: /^([01]\d|2[0-3]):[0-5]\d$/.test(startTime || '') ? startTime : null,
+      start: cleanStart(start),
       createdAt: new Date().toISOString()
     };
 

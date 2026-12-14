@@ -48,6 +48,11 @@ export default function App() {
   const [routeName, setRouteName] = useState("");
   const [notes, setNotes] = useState("");
   const [startTime, setStartTime] = useState(DEFAULT_START_TIME);
+  // Başlangıç noktası isteğe bağlı. Boşsa yol tarifi o anki konumdan başlar.
+  // start: { lat, lng, label, query } (yazılan adres) ya da { lat, lng, label, current: true } (konum)
+  const [startText, setStartText] = useState("");
+  const [start, setStart] = useState(null);
+  const [startStatus, setStartStatus] = useState(null); // { loading } | { error }
   const [saving, setSaving] = useState(false);
   const [routeMessage, setRouteMessage] = useState(null); // { type: "ok" | "error", text }
   const [savedRoutes, setSavedRoutes] = useState([]);
@@ -148,6 +153,50 @@ export default function App() {
     setRoute((prev) => (prev.some((x) => x.place_id === place.place_id) ? prev : [...prev, withCategory(place)]));
   }
 
+  function changeStartText(text) {
+    setStartText(text);
+    setStartStatus(null);
+    if (start?.current) setStart(null); // adres yazmak konumun yerine geçer
+  }
+
+  async function resolveStart() {
+    const query = startText.trim();
+    if (!query) {
+      if (!start?.current) setStart(null);
+      setStartStatus(null);
+      return;
+    }
+    if (start?.query === query) return;
+    setStartStatus({ loading: true });
+    try {
+      const place = await api.geocode(query);
+      setStart({ ...place, query });
+      setStartStatus(null);
+    } catch (err) {
+      console.warn(err);
+      setStart(null);
+      setStartStatus({ error: api.errorMessage(err, "Bu adres bulunamadı.") });
+    }
+  }
+
+  // Tarayıcıdan o anki konumu ister (izin penceresi sadece bu butona basınca açılır).
+  function useMyLocation() {
+    if (!navigator.geolocation) {
+      setStartStatus({ error: "Tarayıcın konum paylaşmayı desteklemiyor. Bir adres yazabilirsin." });
+      return;
+    }
+    setStartStatus({ loading: true });
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setStartText("");
+        setStart({ lat: pos.coords.latitude, lng: pos.coords.longitude, label: "Konumun", current: true });
+        setStartStatus(null);
+      },
+      () => setStartStatus({ error: "Konum alınamadı. Tarayıcıda konum iznini kontrol et ya da bir adres yaz." }),
+      { timeout: 10000, maximumAge: 5 * 60 * 1000 }
+    );
+  }
+
   // Durağın kalış süresini delta dakika kadar değiştirir (15 dk – 4 sa arası).
   function changeStay(place, delta) {
     setRoute((prev) =>
@@ -177,7 +226,13 @@ export default function App() {
 
     setSaving(true);
     try {
-      const data = await api.saveRoute({ routeName: routeName.trim(), stops: route, notes, startTime });
+      const data = await api.saveRoute({
+        routeName: routeName.trim(),
+        stops: route,
+        notes,
+        startTime,
+        start: start && !start.current ? start : null, // o anki konum kaydedilmez
+      });
       if (data.success) {
         setRouteMessage({ type: "ok", text: `“${data.route.title}” kaydedildi.` });
         setRoute([]);
@@ -198,6 +253,9 @@ export default function App() {
     setRouteName(saved.title);
     setNotes(saved.notes || "");
     setStartTime(saved.startTime || DEFAULT_START_TIME);
+    setStart(saved.start || null);
+    setStartText(saved.start?.query || "");
+    setStartStatus(null);
     setRouteMessage({ type: "ok", text: `“${saved.title}” yüklendi. Değişiklikler yeni rota olarak kaydedilir.` });
   }
 
@@ -367,6 +425,12 @@ export default function App() {
             onStayChange={changeStay}
             startTime={startTime}
             onStartTimeChange={setStartTime}
+            start={start}
+            startText={startText}
+            startStatus={startStatus}
+            onStartTextChange={changeStartText}
+            onStartResolve={resolveStart}
+            onUseMyLocation={useMyLocation}
             routeName={routeName}
             onRouteNameChange={setRouteName}
             notes={notes}

@@ -6,7 +6,7 @@ export const STAY_MINUTES = {
   cafe: 60,
   restaurant: 90,
   bar: 90,
-  bakery: 30,
+  patisserie: 30,
   museum: 75,
   scenic: 30,
   romantic: 75,
@@ -56,6 +56,24 @@ export function formatDuration(minutes) {
   const m = minutes % 60;
   if (!h) return `${m} dk`;
   return m ? `${h} sa ${m} dk` : `${h} sa`;
+}
+
+// Başlangıç noktasından ilk durağa yol. Kısa mesafede yürüyüş, uzunda araç ya da toplu taşıma
+// için kaba bir tahmin: şehir içi ~18 km/sa ortalama ve 10 dk bekleme/aktarma payı.
+const WALKABLE_M = 2000;
+const CITY_M_PER_MIN = 300;
+const CITY_BUFFER_MIN = 10;
+
+export function travelFromStart(start, firstStop) {
+  const a = start && { lat: start.lat, lng: start.lng };
+  const b = firstStop && coords(firstStop);
+  if (!a || !b) return null;
+  const meters = distanceMeters(a, b) * DETOUR;
+  if (meters <= WALKABLE_M) {
+    return { meters, minutes: Math.max(1, Math.round(meters / WALK_M_PER_MIN)), mode: "walk" };
+  }
+  const minutes = Math.round(meters / CITY_M_PER_MIN) + CITY_BUFFER_MIN;
+  return { meters, minutes: Math.ceil(minutes / 5) * 5, mode: "city" };
 }
 
 // Her durak için { arrive, leave, stay, walk: { minutes, meters } | null } döner.

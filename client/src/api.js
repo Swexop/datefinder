@@ -23,8 +23,13 @@ export async function getSavedRoutes() {
   return res.data.routes || [];
 }
 
-export async function saveRoute({ routeName, stops, notes, startTime }) {
-  const res = await api.post("/api/save-route", { routeName, stops, notes, startTime });
+export async function geocode(q) {
+  const res = await api.get("/api/geocode", { params: { q } });
+  return res.data; // { lat, lng, label }
+}
+
+export async function saveRoute({ routeName, stops, notes, startTime, start }) {
+  const res = await api.post("/api/save-route", { routeName, stops, notes, startTime, start });
   return res.data;
 }
 
