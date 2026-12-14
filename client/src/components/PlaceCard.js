@@ -6,6 +6,7 @@ const kmFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
 // OSM açılış saatlerindeki gün kısaltmalarını Türkçeye çevirir: "Mo-Su 08:00-23:00" -> "Pzt-Paz 08:00-23:00"
 const OSM_DAYS = { Mo: "Pzt", Tu: "Sal", We: "Çar", Th: "Per", Fr: "Cum", Sa: "Cmt", Su: "Paz", PH: "Resmî tatil", off: "kapalı" };
 function formatOsmHours(text) {
+  if (text.trim() === "24/7") return "7/24 açık";
   return text.replace(/\b(Mo|Tu|We|Th|Fr|Sa|Su|PH|off)\b/g, (d) => OSM_DAYS[d]).replace(/;\s*/g, "; ");
 }
 

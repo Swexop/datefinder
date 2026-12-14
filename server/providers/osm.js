@@ -20,6 +20,7 @@ const CACHE_TTL_MS = 24 * 60 * 60 * 1000; // mekânlar sık değişmiyor
 // Başka şehir yazılınca yine bulunur; bu sadece sıralamayı etkiler.
 const HOME = { lat: 41.0082, lng: 28.9784 };
 const HOME_VIEWBOX = '28.4,41.35,29.6,40.8';
+const HOME_RADIUS_M = 80000;
 
 const cache = new Map(); // anahtar -> { at, value }
 async function cached(key, fn) {
@@ -44,23 +45,37 @@ function notFound(location) {
 
 // ---------------------------------------------------------------- Konum
 
+async function geoapifyGeocode(text) {
+  const res = await axios.get('https://api.geoapify.com/v1/geocode/search', {
+    params: {
+      text,
+      lang: 'tr',
+      limit: 5,
+      format: 'json',
+      bias: `proximity:${HOME.lng},${HOME.lat}`,
+      apiKey: GEOAPIFY_KEY,
+    },
+    timeout: 15000,
+  });
+  return res.data?.results || [];
+}
+
 async function geocode(location) {
   return cached(`geo:${backend()}:${location.toLocaleLowerCase('tr-TR')}`, async () => {
     if (GEOAPIFY_KEY) {
-      const res = await axios.get('https://api.geoapify.com/v1/geocode/search', {
-        params: {
-          text: location,
-          lang: 'tr',
-          limit: 1,
-          format: 'json',
-          bias: `proximity:${HOME.lng},${HOME.lat}`,
-          apiKey: GEOAPIFY_KEY,
-        },
-        timeout: 15000,
-      });
-      const first = res.data?.results?.[0];
-      if (!first) throw notFound(location);
-      return { lat: first.lat, lng: first.lon, label: shortLabel(first.formatted.split(', ')) };
+      const nearHome = (c) => distanceMeters(HOME, { lat: c.lat, lng: c.lon }) < HOME_RADIUS_M;
+      let candidates = await geoapifyGeocode(location);
+      if (!candidates.length) throw notFound(location);
+
+      // Geoapify'ın yakınlık tercihi zayıf: "Karaköy" için önce Anadolu'daki köyleri getiriyor.
+      // Şehir yazılmadıysa (virgül yok) ve İstanbul çevresinde aday yoksa ", İstanbul" ekleyip bir kez daha dene.
+      if (!candidates.some(nearHome) && !location.includes(',')) {
+        const retry = await geoapifyGeocode(`${location}, İstanbul`);
+        if (retry.some(nearHome)) candidates = retry;
+      }
+
+      const best = candidates.find(nearHome) || candidates[0];
+      return { lat: best.lat, lng: best.lon, label: shortLabel(cleanAddress(best.formatted).split(', ')) };
     }
 
     const res = await axios.get('https://nominatim.openstreetmap.org/search', {
@@ -117,7 +132,7 @@ async function geoapifyPlaces(origin, category) {
       tags: { ...raw, name: p.name || raw.name },
       lat: p.lat,
       lng: p.lon,
-      address: p.address_line2 || p.formatted || '',
+      address: cleanAddress(p.address_line2 || p.formatted || ''),
     };
   });
 }
@@ -184,6 +199,16 @@ async function overpassPlaces(origin, category) {
   }));
 }
 
+// "Moda Mektebi Sokağı 1, 34790 Kadıköy, Türkiye" -> "Moda Mektebi Sokağı 1, Kadıköy"
+function cleanAddress(text) {
+  return text
+    .split(', ')
+    .filter((part) => part !== 'Türkiye')
+    .map((part) => part.replace(/^\d{5}\s+/, ''))
+    .filter((part) => part && !/^\d{5}$/.test(part))
+    .join(', ');
+}
+
 function buildAddress(tags) {
   const street = [tags['addr:street'], tags['addr:housenumber']].filter(Boolean).join(' No:');
   const area = tags['addr:neighbourhood'] || tags['addr:suburb'] || tags['addr:district'];
@@ -209,6 +234,7 @@ function toPlace(origin, item) {
     website: tags.website || tags['contact:website'] || null,
     outdoor_seating: tags.outdoor_seating === 'yes',
     kind: kind || tags.amenity || null,
+    hasName: Boolean(tags.name),
     osm_url: item.osmType && item.osmId ? `https://www.openstreetmap.org/${item.osmType}/${item.osmId}` : null,
   };
 }
@@ -219,7 +245,10 @@ async function searchPlaces(location, category) {
     GEOAPIFY_KEY ? geoapifyPlaces(origin, category) : overpassPlaces(origin, category)
   );
 
-  let results = items.map((item) => toPlace(origin, item)).filter(Boolean);
+  // İsimsiz kafe/restoran işe yaramaz; isimsiz seyir noktası ve park ise yine de gidilebilecek yerler.
+  let results = items
+    .map((item) => toPlace(origin, item))
+    .filter((p) => p && (p.hasName || p.kind === 'viewpoint' || p.kind === 'park'));
   if (category === 'romantic') {
     // Geoapify tüm kafe/restoranları döndürür; açık havada oturma alanı olanlar ve seyir noktaları kalsın.
     results = results.filter((p) => p.outdoor_seating || p.kind === 'viewpoint');
