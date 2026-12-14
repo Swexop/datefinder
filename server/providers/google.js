@@ -1,6 +1,7 @@
 // Google Maps Platform: puan, yorum sayısı ve yorumlar burada. Faturalandırma hesabı gerekir.
 const axios = require('axios');
 const { distanceMeters, ProviderError } = require('./geo');
+const quota = require('./googleQuota');
 
 const KEY = process.env.GOOGLE_API_KEY;
 
@@ -50,6 +51,8 @@ async function geocode(location) {
 async function searchPlaces(location, category) {
   if (!KEY) throw new ProviderError('GOOGLE_API_KEY ayarlı değil.', { code: 'GOOGLE_UNAVAILABLE', status: 500 });
 
+  // Bir arama = 1 Geocoding + 1 Nearby Search isteği; ikisinde de yer yoksa hiç istek atılmaz.
+  await quota.reserve(['geocode', 'places']);
   const origin = await geocode(location);
   const { type, keyword } = CATEGORY_QUERY[category] || {};
   const res = await axios.get('https://maps.googleapis.com/maps/api/place/nearbysearch/json', {
@@ -74,6 +77,7 @@ async function searchPlaces(location, category) {
 }
 
 async function getPlaceDetails(placeId) {
+  await quota.reserve(['places']);
   const fields = ['price_level', 'rating', 'user_ratings_total', 'reviews', 'formatted_address', 'name'].join(',');
   const res = await axios.get('https://maps.googleapis.com/maps/api/place/details/json', {
     params: { place_id: placeId, key: KEY, fields, language: 'tr' },

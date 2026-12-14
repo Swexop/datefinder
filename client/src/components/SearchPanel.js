@@ -62,6 +62,21 @@ const SOURCES = [
   { value: "osm", label: "OpenStreetMap", hint: "Ücretsiz, puan ve yorum yok" },
 ];
 
+// Bugün kalan Google hakkı. Bir arama hem konum hem mekân hakkı harcar, yorum özeti sadece mekân hakkı.
+function GoogleAllowance({ usage }) {
+  if (!usage) return null;
+  const placesLeft = Math.max(0, usage.places.limit - usage.places.used);
+  const searchesLeft = Math.min(placesLeft, Math.max(0, usage.geocode.limit - usage.geocode.used));
+  if (placesLeft === 0) {
+    return <span className="block text-xs font-medium text-nar-dark mt-0.5">Bugünkü sınır doldu</span>;
+  }
+  return (
+    <span className="block text-xs text-bogaz mt-0.5">
+      Bugün kalan: {searchesLeft} arama ya da {placesLeft} yorum özeti
+    </span>
+  );
+}
+
 function SourcePicker({ source, onChange, providers }) {
   return (
     <fieldset className="mt-4">
@@ -91,6 +106,7 @@ function SourcePicker({ source, onChange, providers }) {
                 <span className="block text-xs text-ink/60">
                   {unavailable ? "Sunucuda GOOGLE_API_KEY yok" : s.hint}
                 </span>
+                {s.value === "google" && !unavailable && <GoogleAllowance usage={providers?.googleUsage} />}
               </span>
             </label>
           );

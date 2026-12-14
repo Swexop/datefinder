@@ -72,15 +72,23 @@ export default function App() {
     }
   }
 
+  // Kaynakları ve bugünkü Google kullanımını sunucudan okur.
+  async function refreshProviders() {
+    try {
+      const p = await api.getProviders();
+      setProviders(p);
+      return p;
+    } catch (err) {
+      console.warn(err);
+      return null;
+    }
+  }
+
   useEffect(() => {
     refreshSavedRoutes();
-    api
-      .getProviders()
-      .then((p) => {
-        setProviders(p);
-        if (!p.google) changeSource("osm"); // Google anahtarı yoksa tek seçenek OSM
-      })
-      .catch((err) => console.warn(err));
+    refreshProviders().then((p) => {
+      if (p && !p.google) changeSource("osm"); // Google anahtarı yoksa tek seçenek OSM
+    });
   }, []);
 
   async function handleSearch(location = filters.location, searchSource = source) {
@@ -105,6 +113,7 @@ export default function App() {
       });
     } finally {
       setSearching(false);
+      if (searchSource === "google") refreshProviders(); // kalan Google hakkını güncelle
     }
   }
 
@@ -192,6 +201,7 @@ export default function App() {
       patchResult(place.place_id, { analysisError: `Yorumlar özetlenemedi. ${api.errorMessage(err, "")}`.trim() });
     } finally {
       setAnalyzing((prev) => ({ ...prev, [place.place_id]: false }));
+      refreshProviders();
     }
   }
 

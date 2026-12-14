@@ -29,6 +29,8 @@ Bir semt yaz, çevresindeki kafe, restoran, bar, müze ve manzara noktalarını 
 
 **Google** için Google Cloud projesinde faturalandırma açık olmalı ve Geocoding API ile Places API etkinleştirilmeli. Google her API için aylık ücretsiz kota verir; beklenmedik ücretlere karşı Google Cloud'da **Quotas** sayfasından günlük istek sınırı koymanız önerilir.
 
+Uygulamanın kendi günlük sınırı da vardır: varsayılan olarak günde 100 Geocoding ve 30 Places isteği. Bir arama ikisinden birer, yorum özeti sadece Places'tan bir hak harcar. Sınır dolunca uygulama Google'a istek atmaz ve OpenStreetMap ile aramayı önerir; kalan hak arayüzde Google seçeneğinin altında görünür. Sayaç `server/data/google-usage.json` dosyasında tutulur ve Google'ın kotalarıyla aynı anda, Pasifik saatiyle gece yarısı sıfırlanır.
+
 ## Kurulum
 
 Gereken: [Node.js](https://nodejs.org) 18 veya üzeri.
@@ -58,6 +60,8 @@ Sadece ücretsiz OpenStreetMap ile denemek için `.env` dosyasına bir `GEOAPIFY
 | `GEOAPIFY_KEY`   | Önerilir   | OpenStreetMap aramaları için. [Ücretsiz anahtar al](https://myprojects.geoapify.com) |
 | `GOOGLE_API_KEY` | Hayır      | Google kaynağı için (Geocoding API + Places API)                       |
 | `OPENAI_KEY`     | Hayır      | Google yorumlarının yapay zekâ özeti için                              |
+| `GOOGLE_DAILY_LIMIT_GEOCODE` | Hayır | Uygulamanın günlük Geocoding sınırı, varsayılan `100`     |
+| `GOOGLE_DAILY_LIMIT_PLACES`  | Hayır | Uygulamanın günlük Places sınırı, varsayılan `30`         |
 | `PORT`           | Hayır      | Sunucu portu, varsayılan `4000`                                        |
 | `CLIENT_ORIGIN`  | Hayır      | İstemcinin adresi (CORS), varsayılan `http://localhost:1234`           |
 

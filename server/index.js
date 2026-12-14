@@ -17,6 +17,7 @@ app.use(express.json({ limit: '100kb' }));
 // .env yüklendikten sonra gelmeli: sağlayıcılar anahtarları yüklenirken okur.
 const google = require('./providers/google');
 const osm = require('./providers/osm');
+const googleQuota = require('./providers/googleQuota');
 
 const OPENAI_KEY = process.env.OPENAI_KEY;
 
@@ -50,9 +51,10 @@ function sendError(res, err, fallback) {
 }
 
 // --- HANGİ KAYNAKLAR KULLANILABİLİR ---
-app.get('/api/providers', (req, res) => {
+app.get('/api/providers', async (req, res) => {
   res.json({
     google: google.isConfigured(),
+    googleUsage: await googleQuota.usage(), // { geocode: { used, limit }, places: { used, limit } }
     osm: true,
     osmBackend: osm.backend(), // 'geoapify' (anahtarlı, güvenilir) ya da 'overpass' (anahtarsız)
     reviewSummaries: google.isConfigured() && Boolean(OPENAI_KEY),
