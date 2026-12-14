@@ -1,0 +1,274 @@
+//1const express = require("express");
+//1const axios = require("axios");
+//1const cors = require("cors");
+//1require("dotenv").config();
+//1
+//1const app = express();
+//1app.use(cors());
+//1app.use(express.json());
+//1
+//1const KEY = process.env.GOOGLE_API_KEY;
+//1if (!KEY) console.warn("GOOGLE_API_KEY ayarlı değil. /api/mock kullanabilirsiniz");
+//1
+//1// Yardımcı: location string → lat/lng
+//1async function geocode(location) {
+//1  const res = await axios.get("https://maps.googleapis.com/maps/api/geocode/json", {
+//1    params: { address: location, key: KEY },
+//1  });
+//1  if (!res.data.results || res.data.status !== "OK") throw new Error("Geocode başarısız");
+//1  const { lat, lng } = res.data.results[0].geometry.location;
+//1  return { lat, lng };
+//1}
+//1
+//1// Yardımcı: Nearby search
+//1async function nearbySearch(lat, lng, keyword, type, radius = 3000) {
+//1  const res = await axios.get("https://maps.googleapis.com/maps/api/place/nearbysearch/json", {
+//1    params: {
+//1      key: KEY,
+//1      location: `${lat},${lng}`,
+//1      radius,
+//1      type: type || undefined,
+//1      keyword: keyword || undefined,
+//1      language: "tr",
+//1    },
+//1  });
+//1  return res.data.results || [];
+//1}
+//1
+//1// Scoring
+//1function ratingScore(place) {
+//1  return ((place.rating || 0) / 5) * 100;
+//1}
+//1function reviewScore(place) {
+//1  const total = place.user_ratings_total || 0;
+//1  return Math.min(100, Math.log10(total + 1) * 20);
+//1}
+//1function proximityScore(place, originLat, originLng) {
+//1  const toRad = (x) => (x * Math.PI) / 180;
+//1  const lat2 = place.geometry?.location?.lat || originLat;
+//1  const lon2 = place.geometry?.location?.lng || originLng;
+//1  const φ1 = toRad(originLat),
+//1    φ2 = toRad(lat2);
+//1  const Δφ = toRad(lat2 - originLat);
+//1  const Δλ = toRad(lon2 - originLng);
+//1  const a =
+//1    Math.sin(Δφ / 2) ** 2 +
+//1    Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+//1  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+//1  const d = 6371e3 * c; // meter
+//1  const max = 3000;
+//1  return Math.max(0, (1 - Math.min(d, max) / max)) * 100;
+//1}
+//1
+//1// POST /api/search
+//1app.post("/api/search", async (req, res) => {
+//1  try {
+//1    const { location, category, minRating = 0, minReviews = 0 } = req.body;
+//1    if (!location) return res.status(400).json({ error: "location gerekli" });
+//1    if (!KEY) return res.status(500).json({ error: "GOOGLE_API_KEY eksik" });
+//1
+//1    const { lat, lng } = await geocode(location);
+//1
+//1    const mapping = {
+//1      cafe: { type: "cafe" },
+//1      restaurant: { type: "restaurant" },
+//1      bar: { type: "bar" },
+//1      museum: { type: "museum" },
+//1      patisserie: { keyword: "patisserie|bakery|dessert" },
+//1      scenic: { keyword: "view|seaside|panorama|lookout" },
+//1      romantic: { keyword: "romantic|cozy|intimate" },
+//1    };
+//1    const mapEntry = mapping[category] || {};
+//1    const placesRaw = await nearbySearch(lat, lng, mapEntry.keyword, mapEntry.type);
+//1
+//1    // Her yeri normalize edip skorla
+//1    const places = placesRaw.map((p) => {
+//1      const rScore = ratingScore(p);
+//1      const revScore = reviewScore(p);
+//1      const proxScore = proximityScore(p, lat, lng);
+//1      return {
+//1        place_id: p.place_id,
+//1        name: p.name,
+//1        address: p.vicinity,
+//1        rating: p.rating || 0,
+//1        user_ratings_total: p.user_ratings_total || 0,
+//1        finalScore: Math.round(rScore * 0.5 + revScore * 0.3 + proxScore * 0.2),
+//1        critics: {
+//1          ratingScore: Math.round(rScore),
+//1          reviewScore: Math.round(revScore),
+//1          proximityScore: Math.round(proxScore),
+//1        },
+//1        geometry: p.geometry,
+//1        opening_hours: p.opening_hours || null,
+//1      };
+//1    });
+//1
+//1    const filtered = places
+//1      .filter(
+//1        (p) => p.rating >= minRating && p.user_ratings_total >= minReviews
+//1      )
+//1      .sort((a, b) => b.finalScore - a.finalScore);
+//1
+//1    res.json({ origin: { lat, lng }, results: filtered.slice(0, 20) });
+//1  } catch (err) {
+//1    console.error(err.message || err);
+//1    res.status(500).json({ error: err.message || "server error" });
+//1  }
+//1});
+//1
+//1app.listen(4000, () => console.log("Server running on http://localhost:4000"));
+
+
+const express = require('express');
+const axios = require('axios');
+const cors = require('cors');
+const fs = require('fs-extra');
+require('dotenv').config();
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+const KEY = process.env.GOOGLE_API_KEY || null;
+const PORT = process.env.PORT || 4000;
+const ROUTES_FILE = './routes.json';
+
+// ensure routes file exists
+fs.ensureFileSync(ROUTES_FILE);
+try {
+  const stat = fs.statSync(ROUTES_FILE);
+  if (stat.size === 0) fs.writeJsonSync(ROUTES_FILE, []);
+} catch (e) {
+  fs.writeJsonSync(ROUTES_FILE, []);
+}
+
+app.get('/', (req, res) => res.json({ status: 'server running' }));
+
+// Mock endpoint for quick testing
+app.get('/api/mock', (req, res) => {
+  res.json({
+    origin: { lat: 41.026, lng: 29.023 },
+    results: [
+      { place_id: 'mock-1', name: 'Mock Kafe 1', vicinity: 'Mock Street 1', rating: 4.6, user_ratings_total: 214, finalScore: 85 },
+      { place_id: 'mock-2', name: 'Mock Müze', vicinity: 'Museum Road', rating: 4.8, user_ratings_total: 102, finalScore: 86 }
+    ]
+  });
+});
+
+// Helper: geocode location -> lat/lng
+async function geocode(location) {
+  const url = 'https://maps.googleapis.com/maps/api/geocode/json';
+  const res = await axios.get(url, { params: { address: location, key: KEY } });
+  if (!res.data || res.data.status !== 'OK' || !res.data.results || res.data.results.length === 0) {
+    throw new Error('Geocode failed: ' + (res.data?.status || 'no results'));
+  }
+  return res.data.results[0].geometry.location;
+}
+
+// Helper: nearby search
+async function nearbySearch(lat, lng, keyword, type, radius = 3000) {
+  const url = 'https://maps.googleapis.com/maps/api/place/nearbysearch/json';
+  const params = { key: KEY, location: `${lat},${lng}`, radius, language: 'tr' };
+  if (keyword) params.keyword = keyword;
+  if (type) params.type = type;
+  const res = await axios.get(url, { params });
+  return res.data?.results || [];
+}
+
+function ratingScore(place) {
+  const rating = Number(place.rating || 0);
+  return (rating / 5) * 100;
+}
+function reviewScore(place) {
+  const total = Number(place.user_ratings_total || place.reviews || 0);
+  return Math.min(100, Math.log10(total + 1) * 20);
+}
+function proximityScore(place, originLat, originLng) {
+  const toRad = (x) => (x * Math.PI) / 180;
+  const lat2 = Number(place.geometry?.location?.lat || originLat);
+  const lon2 = Number(place.geometry?.location?.lng || originLng);
+  const R = 6371e3;
+  const φ1 = toRad(originLat), φ2 = toRad(lat2);
+  const Δφ = toRad(lat2 - originLat);
+  const Δλ = toRad(lon2 - originLng);
+  const a = Math.sin(Δφ / 2) * Math.sin(Δφ / 2) + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  const d = R * c;
+  const max = 3000;
+  return Math.max(0, (1 - Math.min(d, max) / max)) * 100;
+}
+
+app.post('/api/search', async (req, res) => {
+  try {
+    const { location, category, minRating = 0, minReviews = 0 } = req.body || {};
+    if (!location) return res.status(400).json({ error: 'location required' });
+    if (!KEY) return res.status(500).json({ error: 'Server missing GOOGLE_API_KEY; use /api/mock' });
+
+    const { lat, lng } = await geocode(location);
+
+    const mapping = {
+      cafe: { type: 'cafe' },
+      restaurant: { type: 'restaurant' },
+      bar: { type: 'bar' },
+      museum: { type: 'museum' },
+      patisserie: { keyword: 'patisserie|bakery|dessert' },
+      scenic: { keyword: 'view|seaside|panorama|lookout' },
+      romantic: { keyword: 'romantic|cozy|intimate' }
+    };
+    const mapEntry = mapping[category] || {};
+    const raw = await nearbySearch(lat, lng, mapEntry.keyword, mapEntry.type);
+
+    const places = raw.slice(0, 30).map((p) => {
+      const rScore = ratingScore(p);
+      const revScore = reviewScore(p);
+      const proxScore = proximityScore(p, lat, lng);
+      return {
+        place_id: String(p.place_id || ''),
+        name: String(p.name || ''),
+        vicinity: p.vicinity || p.formatted_address || '',
+        rating: Number(p.rating || 0),
+        user_ratings_total: Number(p.user_ratings_total || 0),
+        geometry: p.geometry || null,
+        opening_hours: p.opening_hours || null,
+        price_level: p.price_level ?? null,
+        types: p.types || [],
+        critics: { ratingScore: Math.round(rScore), reviewScore: Math.round(revScore), proximityScore: Math.round(proxScore) },
+        finalScore: Math.round(rScore * 0.5 + revScore * 0.3 + proxScore * 0.2)
+      };
+    });
+
+    const filtered = places.filter(p => p.rating >= Number(minRating) && p.user_ratings_total >= Number(minReviews));
+    filtered.sort((a,b) => b.finalScore - a.finalScore);
+    res.json({ origin: { lat, lng }, results: filtered.slice(0, 20) });
+  } catch (err) {
+    console.error(err.message || err);
+    res.status(500).json({ error: (err && err.message) || 'server error' });
+  }
+});
+
+// Save route (favorite) -> write to routes.json
+app.post('/api/save-route', async (req, res) => {
+  try {
+    const { title = 'Unnamed route', stops = [], notes = '' } = req.body || {};
+    if (!Array.isArray(stops) || stops.length === 0) return res.status(400).json({ error: 'stops required' });
+    const routes = await fs.readJson(ROUTES_FILE);
+    const newRoute = { id: Date.now().toString(), title, stops, notes, createdAt: new Date().toISOString() };
+    routes.push(newRoute);
+    await fs.writeJson(ROUTES_FILE, routes, { spaces: 2 });
+    res.json({ success: true, route: newRoute });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'save failed' });
+  }
+});
+
+app.get('/api/routes', async (req, res) => {
+  try {
+    const routes = await fs.readJson(ROUTES_FILE);
+    res.json(routes);
+  } catch (err) {
+    res.status(500).json({ error: 'read failed' });
+  }
+});
+
+app.listen(PORT, () => console.log('Server listening on', PORT));

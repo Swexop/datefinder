@@ -1,0 +1,19 @@
+# Bağımlılıklar
+node_modules/
+
+# Ortam değişkenleri (API anahtarları)
+.env
+.env.*
+!.env.example
+
+# Derleme çıktıları ve önbellek
+client/dist/
+client/.parcel-cache/
+
+# Çalışma zamanında yazılan veriler
+server/routes.json
+server/data/
+
+# Diğer
+*.log
+.DS_Store
