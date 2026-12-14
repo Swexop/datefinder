@@ -98,13 +98,18 @@ const isPoint = (p) =>
 
 // Basit hız sınırı: aynı adresten dakikada en fazla 60 ulaşım isteği
 const LEG_LIMIT_PER_MIN = 60;
+const LEG_TRACKED_MAX = 1000;
 const legHits = new Map(); // ip -> { minute, count }
 
 function legRateLimited(ip) {
   const minute = Math.floor(Date.now() / 60000);
   const hit = legHits.get(ip);
   if (!hit || hit.minute !== minute) {
-    if (legHits.size > 1000) legHits.clear();
+    if (!hit && legHits.size >= LEG_TRACKED_MAX) {
+      // Sadece önceki dakikaların kayıtları silinir; hâlâ doluysa yeni adres reddedilir.
+      for (const [k, v] of legHits) if (v.minute !== minute) legHits.delete(k);
+      if (legHits.size >= LEG_TRACKED_MAX) return true;
+    }
     legHits.set(ip, { minute, count: 1 });
     return false;
   }
