@@ -144,7 +144,7 @@ Render, Railway, Fly.io gibi bir serviste Dockerfile'ı gösterip şu ayarları 
 
 | Ayar | Neden |
 | --- | --- |
-| `APP_PASSWORD` | Uygulama herkese açık olmasın, Google kotanızı başkaları harcamasın. Tarayıcı parolayı sorar; IP başına 15 dakikada 20 yanlış deneme hakkı var. Uzun ve rastgele bir parola seçin (örneğin `openssl rand -base64 24`). |
+| `APP_PASSWORD` | Uygulama herkese açık olmasın, Google kotanızı başkaları harcamasın. Tarayıcı parolayı sorar; IP başına 15 dakikada 20 yanlış deneme hakkı var. Parola en az 16 karakter olmalı, yoksa sunucu başlamaz; rastgele bir parola için `openssl rand -base64 24`. |
 | `DATA_DIR=/data` ve bu yola bağlı kalıcı disk | Kayıtlı rotalar ve Google sayacı yeniden başlatmada silinmesin |
 | `TRUST_PROXY=1` | Servisin vekil sunucusu arkasında hız sınırları gerçek IP'yi görsün |
 | API anahtarları | `server/.env` ile aynı değişkenler; imaja girmez (`.dockerignore`) |

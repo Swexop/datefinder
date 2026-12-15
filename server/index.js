@@ -20,6 +20,14 @@ if (process.env.TRUST_PROXY) {
 // İnternete açılınca isteğe bağlı parola: APP_PASSWORD ayarlıysa tarayıcı parola sorar
 // (kullanıcı adı önemsiz). Yanlış denemeler IP başına sınırlı. HTTPS arkasında kullanılmalı.
 const APP_PASSWORD = process.env.APP_PASSWORD || '';
+// Deneme sınırı çok geniş bir saldırıda (binlerce ağ) tek başına yetmez; asıl koruma parolanın gücü.
+// Kısa parolayla sunucu hiç başlamaz.
+const MIN_PASSWORD_LENGTH = 16;
+if (APP_PASSWORD && APP_PASSWORD.length < MIN_PASSWORD_LENGTH) {
+  throw new Error(
+    `APP_PASSWORD en az ${MIN_PASSWORD_LENGTH} karakter olmalı. Rastgele bir parola için: openssl rand -base64 24`
+  );
+}
 if (APP_PASSWORD) {
   const digest = (s) => crypto.createHash('sha256').update(s).digest();
   const expected = digest(APP_PASSWORD);
