@@ -24,12 +24,18 @@ if (APP_PASSWORD) {
   const digest = (s) => crypto.createHash('sha256').update(s).digest();
   const expected = digest(APP_PASSWORD);
   // Sadece yanlış denemeler sayılır: adres başına 15 dakikada 20. IPv6'da adres değiştirmek kolay olduğu
-  // için /56 alt ağ tek adres sayılır. Süresi dolmamış kayıt hiç silinmez; tablo dolarsa (çok geniş bir
-  // saldırı) tanınmayan adreslerin denemesi, kayıtlar boşalana kadar parola bakılmadan reddedilir.
+  // için /56 alt ağ tek adres sayılır. Süresi dolmamış kayıt hiç silinmez. Tablo dolarsa (çok geniş bir
+  // saldırı) yeni adreslerin yanlış denemeleri kaydedilmez ama doğru parola her zaman geçer: saldırgan
+  // kimseyi dışarıda bırakamaz. Bu yüzden APP_PASSWORD uzun ve rastgele olmalı.
   const FAIL_WINDOW_MS = 15 * 60 * 1000;
   const FAIL_LIMIT = 20;
   const MAX_TRACKED = 10000;
   const failures = new Map(); // adres -> { count, resetAt }
+  // Süresi dolan kayıtlar dakikada bir temizlenir (istek başına tarama yok)
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, e] of failures) if (e.resetAt <= now) failures.delete(k);
+  }, 60 * 1000).unref();
   const tooMany = (res, resetAt) => {
     res.set('Retry-After', String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))));
     return res.status(429).send('Çok fazla yanlış parola denemesi. Biraz sonra tekrar dene.');
@@ -43,17 +49,13 @@ if (APP_PASSWORD) {
       entry = undefined;
     }
     if (entry && entry.count >= FAIL_LIMIT) return tooMany(res, entry.resetAt);
-    if (!entry && failures.size >= MAX_TRACKED) {
-      for (const [k, e] of failures) if (e.resetAt <= now) failures.delete(k);
-      if (failures.size >= MAX_TRACKED) return tooMany(res, now + 60 * 1000);
-    }
     const [scheme, encoded] = String(req.headers.authorization || '').split(' ');
     if (scheme === 'Basic' && encoded) {
       const decoded = Buffer.from(encoded, 'base64').toString('utf8');
       const password = decoded.slice(decoded.indexOf(':') + 1);
       if (crypto.timingSafeEqual(digest(password), expected)) return next();
       if (entry) entry.count += 1;
-      else failures.set(key, { count: 1, resetAt: now + FAIL_WINDOW_MS });
+      else if (failures.size < MAX_TRACKED) failures.set(key, { count: 1, resetAt: now + FAIL_WINDOW_MS });
     }
     res.set('WWW-Authenticate', 'Basic realm="DateFinder", charset="UTF-8"');
     res.status(401).send('Parola gerekli.');
