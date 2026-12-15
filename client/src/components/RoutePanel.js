@@ -296,7 +296,7 @@ export default function RoutePanel({
               )}
               <div className="stop-row flex items-start gap-3">
               <span
-                className="relative z-10 shrink-0 w-8 h-8 rounded-full bg-nar text-white text-sm font-bold grid place-items-center"
+                className="stop-badge relative z-10 shrink-0 w-8 h-8 rounded-full bg-nar text-white text-sm font-bold grid place-items-center"
                 style={stopColor(stop) ? { background: stopColor(stop) } : undefined}
                 title={categoryLabel(stop)}
                 aria-hidden="true"

@@ -31,6 +31,11 @@
               lamp: "rgb(var(--c-lamp) / <alpha-value>)", // koyu zeminde vurgu
               mist: "rgb(var(--c-mist) / <alpha-value>)",
             },
+            // Köşeler de temadan: müzede sivri, pastanede yumuşacık
+            borderRadius: {
+              full: "var(--r-full)",
+              lg: "var(--r-lg)",
+            },
             fontFamily: {
               display: ["var(--font-display)", "Georgia", "serif"],
               sans: ["Figtree", "system-ui", "sans-serif"],
@@ -50,6 +55,8 @@
         --c-lamp: 232 184 107;
         --c-mist: 224 212 198;
         --font-display: "Fraunces";
+        --r-full: 9999px;
+        --r-lg: 18px;
       }
       /* Kategori değişince renkler yumuşakça geçsin */
       body,
@@ -110,7 +117,7 @@
         place-items: center;
         width: 26px;
         height: 26px;
-        border-radius: 9999px;
+        border-radius: var(--r-full);
         background: rgb(var(--c-nar));
         color: #fff;
         font: 700 12px/1 Figtree, sans-serif;
@@ -123,6 +130,26 @@
         border-radius: 9999px;
         background: rgb(var(--c-lamp));
         box-shadow: 0 0 0 3px rgb(var(--c-lamp) / 0.3), 0 0 0 5px rgb(var(--c-ink));
+      }
+      /* Durak rozetinin şekli temaya göre: tiyatroda elmas, barda altıgen, sinemada bilet, pastanede serpintili */
+      [data-theme="theater"] .stop-badge,
+      [data-theme="theater"] .route-map-stop {
+        clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+      }
+      [data-theme="bar"] .stop-badge,
+      [data-theme="bar"] .route-map-stop {
+        clip-path: polygon(25% 4%, 75% 4%, 100% 50%, 75% 96%, 25% 96%, 0 50%);
+      }
+      [data-theme="cinema"] .stop-badge,
+      [data-theme="cinema"] .route-map-stop {
+        -webkit-mask: radial-gradient(circle 4px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat,
+          radial-gradient(circle 4px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
+        mask: radial-gradient(circle 4px at 0 50%, #0000 98%, #000) left / 51% 100% no-repeat,
+          radial-gradient(circle 4px at 100% 50%, #0000 98%, #000) right / 51% 100% no-repeat;
+      }
+      [data-theme="patisserie"] .stop-badge {
+        outline: 2px dotted rgb(var(--c-lamp));
+        outline-offset: 2px;
       }
       /* Arka plan: soldaki metin alanında görünmez, sağa doğru belirir */
       .backdrop {
@@ -140,6 +167,80 @@
       .backdrop-lamp {
         opacity: 0.25;
         animation: lamp-glow 7s ease-in-out infinite;
+      }
+      /* Kategori sahneleri (Backdrop.js) */
+      .bd-scene {
+        animation: bd-scene-in 1.2s ease-out both;
+      }
+      @keyframes bd-scene-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes bd-rise {
+        0% { transform: translateY(0); opacity: 0; }
+        20% { opacity: 1; }
+        100% { transform: translateY(-170px); opacity: 0; }
+      }
+      @keyframes bd-turn {
+        to { transform: rotate(360deg); }
+      }
+      @keyframes bd-slide {
+        to { transform: translateX(-40px); }
+      }
+      @keyframes bd-pulse {
+        0%, 100% { transform: scale(1); }
+        50% { transform: scale(1.07); }
+      }
+      @keyframes bd-bubble {
+        0% { transform: translate(0, calc(760px - var(--y0))); opacity: 0; }
+        10% { opacity: 1; }
+        50% { transform: translate(12px, calc(360px - var(--y0))); }
+        90% { opacity: 0.8; }
+        100% { transform: translate(-6px, calc(-60px - var(--y0))); opacity: 0; }
+      }
+      @keyframes bd-twinkle {
+        0%, 100% { opacity: 0.15; transform: scale(0.55); }
+        50% { opacity: 1; transform: scale(1); }
+      }
+      @keyframes bd-fall {
+        0% { transform: translateY(calc(-60px - var(--y0))) rotate(0deg); }
+        100% { transform: translateY(calc(760px - var(--y0))) rotate(540deg); }
+      }
+      @keyframes bd-draw {
+        0% { stroke-dashoffset: 1; opacity: 1; }
+        35%, 80% { stroke-dashoffset: 0; opacity: 1; }
+        100% { stroke-dashoffset: 0; opacity: 0; }
+      }
+      @keyframes bd-film {
+        to { transform: translateX(-160px); }
+      }
+      @keyframes bd-chase {
+        0%, 100% { opacity: 0.25; }
+        15% { opacity: 1; }
+      }
+      @keyframes bd-spot {
+        0%, 100% { transform: translateX(-150px); }
+        50% { transform: translateX(170px); }
+      }
+      @keyframes bd-sway {
+        0%, 100% { transform: rotate(-1.4deg); }
+        50% { transform: rotate(1.4deg); }
+      }
+      @keyframes bd-sink {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(28px); }
+      }
+      @keyframes bd-wave {
+        to { transform: translateX(-200px); }
+      }
+      @keyframes bd-glide {
+        from { transform: translateX(380px); }
+        to { transform: translateX(1080px); }
+      }
+      @keyframes bd-flap {
+        0%, 100% { transform: scaleY(1); }
+        50% { transform: scaleY(0.4); }
       }
       @keyframes backdrop-in {
         to {

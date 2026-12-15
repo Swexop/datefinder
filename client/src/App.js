@@ -351,7 +351,7 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-paper text-ink font-sans lg:grid lg:grid-cols-[minmax(0,1fr)_26rem]">
-        <Backdrop />
+        <Backdrop theme={filters.category} />
         <main className="relative z-10 px-5 sm:px-10 pt-8 pb-24 sm:pt-12 lg:pb-12 lg:h-screen lg:overflow-y-auto">
           <div className="max-w-3xl">
             <header>
