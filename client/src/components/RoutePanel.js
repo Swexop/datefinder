@@ -1,8 +1,22 @@
-import React from "react";
+import React, { Suspense, lazy, useMemo } from "react";
 import { Reorder } from "framer-motion";
-import { formatTime, formatDuration, STAY_STEP, STAY_MIN, STAY_MAX, parseTime } from "../evening";
+import {
+  formatTime,
+  formatDuration,
+  STAY_STEP,
+  STAY_MIN,
+  STAY_MAX,
+  parseTime,
+  planDate,
+  pointOf,
+  timeWithSuffix,
+} from "../evening";
+import { checkStay } from "../openingHours";
 import useLegs from "../useLegs";
 import LegRow from "./LegRow";
+
+// Harita kütüphanesi sadece rotada durak varken yüklenir
+const RouteMap = lazy(() => import("./RouteMap"));
 
 // Buluşma saatini 15'er dakika kaydırır, gün içinde kalır.
 function shiftTime(text, delta) {
@@ -75,6 +89,34 @@ function StayControl({ stop, stay, onChange }) {
   );
 }
 
+// Durakta geçirilecek süre boyunca açık mı? Sadece OpenStreetMap saatleri olan mekânlar için.
+function HoursNote({ stop, eveningDate, arrive, leave }) {
+  const check = stop.opening_hours_text ? checkStay(stop.opening_hours_text, eveningDate, arrive, leave) : null;
+  if (!check) return null;
+  const title = `OpenStreetMap'teki açılış saatleri: ${stop.opening_hours_text}`;
+  if (check.status === "open") {
+    return (
+      <p className="text-xs text-paper/50" title={title}>
+        {check.until == null ? "Bütün gece açık" : `${timeWithSuffix(check.until, "dative")} kadar açık`}
+      </p>
+    );
+  }
+  const text =
+    check.status === "closes"
+      ? `${timeWithSuffix(check.until, "locative")} kapanıyor, kalış süresini kısaltmak gerekebilir`
+      : check.opensAt != null
+        ? `Vardığında kapalı olabilir, ${timeWithSuffix(check.opensAt, "locative")} açılıyor`
+        : check.closedAt != null
+          ? `Vardığında kapalı olabilir, ${timeWithSuffix(check.closedAt, "locative")} kapanıyor`
+          : "O gün kapalı görünüyor";
+  return (
+    <p className="mt-0.5 text-xs font-medium text-lamp" title={title}>
+      <span aria-hidden="true">⚠ </span>
+      {text}
+    </p>
+  );
+}
+
 function mapsQuery(place) {
   return encodeURIComponent(place.name + " " + (place.address || ""));
 }
@@ -117,6 +159,30 @@ export default function RoutePanel({
   }
 
   const { timeline, legs, departMinutes } = useLegs(route, start, startTime);
+
+  // Harita noktaları: varsa başlangıç, sonra duraklar; mapLegs[j] = j. noktaya giden yol
+  const mapPathsKey = legs.map((l) => (l?.data?.path ? `${l.mode}:${l.data.path.length}` : l?.mode || "")).join("|");
+  const { mapPoints, mapLegs } = useMemo(() => {
+    const pts = [];
+    const lg = [];
+    const startPoint = pointOf(start);
+    if (startPoint) {
+      pts.push({ ...startPoint, label: start.current ? "Konumun" : start.label || "Çıkış noktası", start: true });
+      lg.push(null);
+    }
+    route.forEach((stop, i) => {
+      const p = pointOf(stop);
+      if (!p) return;
+      pts.push({ ...p, label: stop.name });
+      // İlk durağa giden yol sadece başlangıç varken çizilir
+      lg.push(i === 0 && !startPoint ? null : legs[i] ? { mode: legs[i].mode, path: legs[i].data?.path || null } : null);
+    });
+    return { mapPoints: pts, mapLegs: lg };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, start, mapPathsKey]);
+  // Plan bugün için; buluşma saati çoktan geçtiyse yarın. Saatler o günün gece yarısından sayılır.
+  const eveningDate = planDate(parseTime(startTime) ?? 19 * 60);
+  eveningDate.setHours(0, 0, 0, 0);
 
   return (
     <section aria-label="Akşamın rotası">
@@ -167,6 +233,14 @@ export default function RoutePanel({
         onUseMyLocation={onUseMyLocation}
       />
 
+      {route.length > 0 && (
+        <div className="mt-5">
+          <Suspense fallback={<div className="h-56 sm:h-64 rounded-lg bg-dusk" aria-hidden="true" />}>
+            <RouteMap points={mapPoints} legs={mapLegs} />
+          </Suspense>
+        </div>
+      )}
+
       {route.length === 0 ? (
         <p className="mt-6 text-paper/70 leading-relaxed">
           Soldaki listeden <strong className="text-paper">Rotaya ekle</strong> ile durak ekle. Durakları sürükleyerek
@@ -202,6 +276,7 @@ export default function RoutePanel({
                 <p className="text-sm font-semibold tabular-nums text-lamp">
                   {formatTime(t.arrive)} – {formatTime(t.leave)}
                 </p>
+                <HoursNote stop={stop} eveningDate={eveningDate} arrive={t.arrive} leave={t.leave} />
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${mapsQuery(stop)}`}
                   target="_blank"

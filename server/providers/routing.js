@@ -38,6 +38,40 @@ const minutesFromSeconds = (s) => Math.max(1, Math.round(Number(s) / 60));
 // Google süreleri "1234s" biçiminde döner
 const parseDuration = (d) => Number(String(d || '0').replace('s', ''));
 
+// ---------------------------------------------------------------- Harita çizgisi
+
+// Haritada çizilecek yol: en fazla 150 nokta, [lat, lng], 5 basamak (~1 m)
+const MAX_PATH_POINTS = 150;
+function thinPath(points) {
+  if (!points?.length) return null;
+  const step = Math.max(1, Math.ceil(points.length / MAX_PATH_POINTS));
+  const out = points.filter((_, i) => i % step === 0);
+  if (out[out.length - 1] !== points[points.length - 1]) out.push(points[points.length - 1]);
+  return out.map(([lat, lng]) => [Math.round(lat * 1e5) / 1e5, Math.round(lng * 1e5) / 1e5]);
+}
+
+// Google'ın kodlanmış çizgisi (Encoded Polyline Algorithm Format)
+function decodePolyline(text) {
+  if (typeof text !== 'string') return null;
+  const points = [];
+  let i = 0, lat = 0, lng = 0;
+  while (i < text.length) {
+    for (const axis of ['lat', 'lng']) {
+      let shift = 0, value = 0, byte;
+      do {
+        byte = text.charCodeAt(i++) - 63;
+        value |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20 && i < text.length);
+      const delta = value & 1 ? ~(value >> 1) : value >> 1;
+      if (axis === 'lat') lat += delta;
+      else lng += delta;
+    }
+    points.push([lat / 1e5, lng / 1e5]);
+  }
+  return thinPath(points);
+}
+
 // ---------------------------------------------------------------- Google Routes API
 
 // Google bir kez "kapalı" derse (faturalandırma ya da Routes API etkin değil) aynı hata için
@@ -123,9 +157,13 @@ async function geoapifyRoute(from, to, mode) {
     params: { waypoints: `${from.lat},${from.lng}|${to.lat},${to.lng}`, mode, apiKey: GEOAPIFY_KEY },
     timeout: 15000,
   });
-  const p = res.data?.features?.[0]?.properties;
+  const feature = res.data?.features?.[0];
+  const p = feature?.properties;
   if (!p) throw new ProviderError('Rota bulunamadı.', { status: 404 });
-  return { minutes: minutesFromSeconds(p.time), meters: Math.round(p.distance), ferry: Boolean(p.ferry) };
+  // GeoJSON: MultiLineString, noktalar [lng, lat]
+  const lines = feature.geometry?.type === 'MultiLineString' ? feature.geometry.coordinates : feature.geometry?.type === 'LineString' ? [feature.geometry.coordinates] : [];
+  const path = thinPath(lines.flat().map(([lng, lat]) => [lat, lng]));
+  return { minutes: minutesFromSeconds(p.time), meters: Math.round(p.distance), ferry: Boolean(p.ferry), path };
 }
 
 // Varış noktasının 500 m çevresindeki otoparklar (isimliler önde)
@@ -184,7 +222,7 @@ async function leg({ from, to, mode, departAt }) {
   const key = [from.lat.toFixed(4), from.lng.toFixed(4), to.lat.toFixed(4), to.lng.toFixed(4), mode, bucket].join(':');
 
   return cached(key, async () => {
-    const result = { mode, minutes: null, meters: null, source: 'estimate', steps: null, parking: null, note: null };
+    const result = { mode, minutes: null, meters: null, source: 'estimate', steps: null, parking: null, note: null, path: null };
 
     // Bu kadar yakında toplu taşıma aramak boşa istek: yürüme süresi verilir.
     if (mode === 'transit' && distanceMeters(from, to) < SHORT_TRANSIT_M) {
@@ -198,7 +236,7 @@ async function leg({ from, to, mode, departAt }) {
         to,
         'TRANSIT',
         departAt,
-        'routes.duration,routes.distanceMeters,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.transitDetails'
+        'routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline,routes.legs.steps.travelMode,routes.legs.steps.staticDuration,routes.legs.steps.transitDetails'
       ).catch((err) => {
         result.note = err.message; // günlük sınır doldu
         return null;
@@ -206,17 +244,17 @@ async function leg({ from, to, mode, departAt }) {
       if (route) {
         const steps = mapTransitSteps(route);
         if (steps.some((s) => s.type === 'transit')) {
-          return { ...result, minutes: minutesFromSeconds(parseDuration(route.duration)), meters: route.distanceMeters, source: 'google', steps };
+          return { ...result, minutes: minutesFromSeconds(parseDuration(route.duration)), meters: route.distanceMeters, source: 'google', steps, path: decodePolyline(route.polyline?.encodedPolyline) };
         }
         // Google yürümeyi önerdiyse (toplu taşıma anlamsız kadar yakın)
-        return { ...result, minutes: minutesFromSeconds(parseDuration(route.duration)), meters: route.distanceMeters, source: 'google', steps, note: 'Bu iki durak arasında toplu taşımaya gerek yok, yürümek daha hızlı.' };
+        return { ...result, minutes: minutesFromSeconds(parseDuration(route.duration)), meters: route.distanceMeters, source: 'google', steps, path: decodePolyline(route.polyline?.encodedPolyline), note: 'Bu iki durak arasında toplu taşımaya gerek yok, yürümek daha hızlı.' };
       }
     }
 
     if (mode === 'drive') {
       const parkingPromise = nearbyParking(to);
       if (googleUsable()) {
-        const route = await googleRoute(from, to, 'DRIVE', departAt, 'routes.duration,routes.staticDuration,routes.distanceMeters').catch(
+        const route = await googleRoute(from, to, 'DRIVE', departAt, 'routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline').catch(
           (err) => {
             result.note = err.message;
             return null;
@@ -229,6 +267,7 @@ async function leg({ from, to, mode, departAt }) {
             trafficFreeMinutes: minutesFromSeconds(parseDuration(route.staticDuration)),
             meters: route.distanceMeters,
             source: 'google',
+            path: decodePolyline(route.polyline?.encodedPolyline),
             parking: await parkingPromise,
           };
         }
@@ -254,7 +293,7 @@ async function leg({ from, to, mode, departAt }) {
       if (mode === 'drive') result.note = 'Trafiksiz süre, akşam trafiğinde uzayabilir.';
     }
     if (mode === 'walk' && base.ferry) result.note = 'Rotada vapur geçişi var.';
-    return { ...result, minutes: base.minutes, meters: base.meters };
+    return { ...result, minutes: base.minutes, meters: base.meters, path: base.path || null };
   });
 }
 

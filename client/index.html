@@ -61,6 +61,41 @@
         top: -2px;
         bottom: -10px;
       }
+      /* Rota haritası: zaman çizelgesindeki numaralı duraklarla aynı işaretler */
+      .route-map {
+        background: #3D2445;
+      }
+      /* Açık renkli OSM karolarını panelin koyu rengine yaklaştırır */
+      .route-map .leaflet-tile-pane {
+        filter: invert(1) hue-rotate(200deg) brightness(0.8) contrast(0.85) saturate(0.5);
+      }
+      .route-map .leaflet-control-attribution {
+        background: rgba(43, 22, 48, 0.75);
+        color: rgba(245, 241, 243, 0.6);
+        font-size: 10px;
+      }
+      .route-map .leaflet-control-attribution a {
+        color: rgba(245, 241, 243, 0.8);
+      }
+      .route-map-stop {
+        display: grid;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 9999px;
+        background: #C2253F;
+        color: #fff;
+        font: 700 12px/1 Figtree, sans-serif;
+        box-shadow: 0 0 0 2px #2B1630;
+      }
+      .route-map-start {
+        display: block;
+        width: 16px;
+        height: 16px;
+        border-radius: 9999px;
+        background: #F0B04A;
+        box-shadow: 0 0 0 3px rgba(240, 176, 74, 0.3), 0 0 0 5px #2B1630;
+      }
       /* Arka plan: soldaki metin alanında görünmez, sağa doğru belirir */
       .backdrop {
         -webkit-mask-image: linear-gradient(to right, transparent 0%, transparent 30%, #000 80%);

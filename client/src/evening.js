@@ -107,3 +107,23 @@ export function pointOf(placeOrStart) {
   if (Number.isFinite(placeOrStart.lat)) return { lat: placeOrStart.lat, lng: placeOrStart.lng };
   return coords(placeOrStart);
 }
+
+// Saatten sonra gelen eki okunuşa göre seçer: "19:00'a kadar", "20:00'ye kadar", "13:00'te", "12:00'de".
+// Okunuşta son kelime: dakika sıfır değilse dakika ("19:30" -> otuz), sıfırsa saat ("20:00" -> yirmi).
+const LAST_WORD_ONES = ["sıfır", "bir", "iki", "üç", "dört", "beş", "altı", "yedi", "sekiz", "dokuz"];
+const LAST_WORD_TENS = ["", "on", "yirmi", "otuz", "kırk", "elli"];
+const SUFFIX = {
+  sıfır: ["a", "da"], bir: ["e", "de"], iki: ["ye", "de"], üç: ["e", "te"], dört: ["e", "te"], beş: ["e", "te"],
+  altı: ["ya", "da"], yedi: ["ye", "de"], sekiz: ["e", "de"], dokuz: ["a", "da"], on: ["a", "da"],
+  yirmi: ["ye", "de"], otuz: ["a", "da"], kırk: ["a", "ta"], elli: ["ye", "de"],
+};
+function lastWord(n) {
+  return n % 10 ? LAST_WORD_ONES[n % 10] : n === 0 ? "sıfır" : LAST_WORD_TENS[n / 10];
+}
+// kind: "dative" (-e/-a: "'e kadar") ya da "locative" (-de/-da: "'de kapanıyor")
+export function timeWithSuffix(minutes, kind) {
+  const text = formatTime(minutes);
+  const [h, m] = text.split(":").map(Number);
+  const word = m ? lastWord(m) : lastWord(h);
+  return `${text}'${SUFFIX[word][kind === "dative" ? 0 : 1]}`;
+}
