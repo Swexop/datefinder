@@ -3,7 +3,7 @@ import { formatDuration, formatTime } from "../evening";
 
 const kmFormat = new Intl.NumberFormat("tr-TR", { maximumFractionDigits: 1 });
 export function formatMeters(m) {
-  if (m < 50) return "50 m'den az";
+  if (m < 50) return "birkaç adım";
   return m < 1000 ? `${Math.round(m / 50) * 50} m` : `${kmFormat.format(m / 1000)} km`;
 }
 
