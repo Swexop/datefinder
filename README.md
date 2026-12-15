@@ -124,9 +124,36 @@ server/                 Express sunucusu
 | `POST /api/save-route`          | `{ routeName, stops, notes }`                          |
 | `DELETE /api/routes/:id`        | Rotayı sil                                             |
 
+## Yayına alma
+
+Üretimde sunucu derlenmiş arayüzü de kendisi sunar: tek servis, tek adres. En kolayı Docker:
+
+```bash
+docker build -t datefinder .
+docker run -p 4000:4000 --env-file server/.env -v datefinder-data:/data datefinder
+```
+
+Docker olmadan:
+
+```bash
+cd client && npm ci && npm run build
+cd ../server && npm ci --omit=dev && NODE_ENV=production node index.js
+```
+
+Render, Railway, Fly.io gibi bir serviste Dockerfile'ı gösterip şu ayarları verin:
+
+| Ayar | Neden |
+| --- | --- |
+| `APP_PASSWORD` | Uygulama herkese açık olmasın, Google kotanızı başkaları harcamasın. Tarayıcı parolayı sorar; IP başına 15 dakikada 20 yanlış deneme hakkı var. |
+| `DATA_DIR=/data` ve bu yola bağlı kalıcı disk | Kayıtlı rotalar ve Google sayacı yeniden başlatmada silinmesin |
+| `TRUST_PROXY=1` | Servisin vekil sunucusu arkasında hız sınırları gerçek IP'yi görsün |
+| API anahtarları | `server/.env` ile aynı değişkenler; imaja girmez (`.dockerignore`) |
+
+Parola tarayıcının kendi giriş kutusuyla (HTTP Basic) sorulur, bu yüzden sadece HTTPS adreste kullanılmalı; bu servislerin hepsi HTTPS'i kendisi verir. Google Cloud'da anahtara **uygulama kısıtlaması** (sunucunun IP'si) ve **API kısıtlaması** (Geocoding, Places API (New), Routes) koymanız önerilir.
+
 ## Notlar
 
-- Sunucu kimlik doğrulaması içermez ve yerel kullanım için tasarlanmıştır; herkese açık bir sunucuya koymadan önce giriş ve istek sınırı eklenmelidir.
+- Kayıtlar tek bir JSON dosyasında tutulur ve herkes aynı listeyi görür: uygulama kişisel ya da küçük bir grup için tasarlandı, kullanıcı hesabı yok.
 - OpenStreetMap verileri © [OpenStreetMap katkıcıları](https://www.openstreetmap.org/copyright), ODbL lisanslıdır; arayüzde atıf gösterilir.
 - Google verilerini kullanırken [Google Maps Platform kullanım şartlarına](https://cloud.google.com/maps-platform/terms) uyulmalıdır. Yorum özetleri sunucu belleğinde en fazla 24 saat tutulur.
 - Arayüz stilleri geliştirme kolaylığı için Tailwind CDN ile yüklenir; yayına almadan önce Tailwind'i derleme adımına taşımak gerekir.

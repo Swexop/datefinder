@@ -1,8 +1,9 @@
 import axios from "axios";
 
-// Sunucu adresi tek yerde. Farklı bir adres için: API_URL=http://... npm start
+// Sunucu adresi tek yerde. Geliştirirken ayrı port; derlenmiş sürümde arayüzü sunan sunucunun kendisi.
+// Farklı bir adres için: API_URL=http://... npm start (ya da derlerken)
 const api = axios.create({
-  baseURL: process.env.API_URL || "http://localhost:4000",
+  baseURL: process.env.API_URL || (process.env.NODE_ENV === "production" ? "" : "http://localhost:4000"),
 });
 
 // Hangi veri kaynaklarının sunucuda ayarlı olduğu.

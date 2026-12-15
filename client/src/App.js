@@ -255,6 +255,16 @@ export default function App() {
     }
   }
 
+  // Mobilde "Rotaya git" düğmesi, rota paneli zaten ekrandayken gizlenir (alttaki düğmeleri örtmesin)
+  const [routeInView, setRouteInView] = useState(false);
+  useEffect(() => {
+    const panel = document.getElementById("rota");
+    if (!panel || typeof IntersectionObserver !== "function") return undefined;
+    const observer = new IntersectionObserver(([entry]) => setRouteInView(entry.isIntersecting));
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+
   // Paylaşılan link: .../#rota=... açılınca rota panele yüklenir, link adres çubuğundan silinir
   useEffect(() => {
     async function openShared() {
@@ -448,7 +458,7 @@ export default function App() {
         </main>
 
         {/* Mobilde rota paneli sayfanın sonunda; durak varken oraya kısa yol */}
-        {route.length > 0 && (
+        {route.length > 0 && !routeInView && (
           <a
             href="#rota"
             className="lg:hidden fixed bottom-4 right-4 z-20 px-5 py-3 rounded-full bg-ink text-paper font-semibold shadow-lg"

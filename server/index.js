@@ -3,9 +3,53 @@ const axios = require('axios');
 const cors = require('cors');
 const fs = require('fs-extra');
 const path = require('path');
+const crypto = require('crypto');
+const { rateLimit } = require('express-rate-limit');
 require('dotenv').config({ path: path.join(__dirname, '.env') });
 
 const app = express();
+app.disable('x-powered-by');
+
+// Bir barındırma servisinin vekil sunucusu arkasındaysa (Render, Fly, Nginx…) gerçek istemci IP'si
+// için: TRUST_PROXY=1. Hız sınırları IP'ye göre sayar.
+if (process.env.TRUST_PROXY) {
+  const v = process.env.TRUST_PROXY;
+  app.set('trust proxy', /^\d+$/.test(v) ? Number(v) : v);
+}
+
+// İnternete açılınca isteğe bağlı parola: APP_PASSWORD ayarlıysa tarayıcı parola sorar
+// (kullanıcı adı önemsiz). Yanlış denemeler IP başına sınırlı. HTTPS arkasında kullanılmalı.
+const APP_PASSWORD = process.env.APP_PASSWORD || '';
+if (APP_PASSWORD) {
+  const digest = (s) => crypto.createHash('sha256').update(s).digest();
+  const expected = digest(APP_PASSWORD);
+  // Sadece yanlış denemeler sayılır: IP başına 15 dakikada 20. Tablo sınırlı; dolarsa en eski kayıt düşer.
+  const FAIL_WINDOW_MS = 15 * 60 * 1000;
+  const FAIL_LIMIT = 20;
+  const failures = new Map(); // ip -> { count, resetAt }
+  app.use((req, res, next) => {
+    const now = Date.now();
+    const entry = failures.get(req.ip);
+    if (entry && entry.resetAt <= now) failures.delete(req.ip);
+    else if (entry && entry.count >= FAIL_LIMIT) {
+      res.set('Retry-After', String(Math.ceil((entry.resetAt - now) / 1000)));
+      return res.status(429).send('Çok fazla yanlış parola denemesi. Biraz sonra tekrar dene.');
+    }
+    const [scheme, encoded] = String(req.headers.authorization || '').split(' ');
+    if (scheme === 'Basic' && encoded) {
+      const decoded = Buffer.from(encoded, 'base64').toString('utf8');
+      const password = decoded.slice(decoded.indexOf(':') + 1);
+      if (crypto.timingSafeEqual(digest(password), expected)) return next();
+      const current = failures.get(req.ip) || { count: 0, resetAt: now + FAIL_WINDOW_MS };
+      current.count += 1;
+      failures.delete(req.ip);
+      failures.set(req.ip, current);
+      if (failures.size > 10000) failures.delete(failures.keys().next().value);
+    }
+    res.set('WWW-Authenticate', 'Basic realm="DateFinder", charset="UTF-8"');
+    res.status(401).send('Parola gerekli.');
+  });
+}
 // Sadece kendi istemcimizin (Parcel varsayılanı: 1234) istek atmasına izin ver.
 const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN || 'http://localhost:1234,http://127.0.0.1:1234')
   .split(',')
@@ -20,7 +64,6 @@ const osm = require('./providers/osm');
 const googleQuota = require('./providers/googleQuota');
 const routing = require('./providers/routing');
 const weather = require('./providers/weather');
-const { rateLimit } = require('express-rate-limit');
 
 const OPENAI_KEY = process.env.OPENAI_KEY;
 
@@ -29,7 +72,9 @@ if (!OPENAI_KEY) console.warn('UYARI: OPENAI_KEY yok; yorum özetleri çalışma
 
 const PROVIDERS = { google, osm };
 
-const ROUTES_FILE = path.join(__dirname, 'data', 'routes.json');
+// Kayıtlar ve Google sayacı burada. Sunucuda kalıcı bir diske yönlendirmek için: DATA_DIR=/data
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const ROUTES_FILE = path.join(DATA_DIR, 'routes.json');
 
 async function readRoutes() {
   try {
@@ -306,6 +351,29 @@ app.get('/api/analyze-place/:placeId', async (req, res) => {
     sendError(res, err, 'Yorumlar alınırken sunucu hatası oluştu.');
   }
 });
+
+// --- ARAYÜZ ---
+// Üretimde derlenmiş istemci (client/dist) aynı adresten sunulur: tek servis, CORS gerekmez.
+// Geliştirirken Parcel de dist'e yazdığı için sadece NODE_ENV=production ya da CLIENT_DIST ile açılır.
+const CLIENT_DIST = process.env.CLIENT_DIST || path.join(__dirname, '..', 'client', 'dist');
+const serveClient = process.env.NODE_ENV === 'production' || Boolean(process.env.CLIENT_DIST);
+if (serveClient && fs.existsSync(path.join(CLIENT_DIST, 'index.html'))) {
+  app.use((req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' });
+    next();
+  });
+  // Dosya adları içerik özetli (Parcel): uzun önbellek; index.html her seferinde yeniden
+  app.use(express.static(CLIENT_DIST, {
+    index: false,
+    setHeaders: (res, file) => {
+      if (/\.[0-9a-f]{8}\.\w+$/.test(file)) res.set('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  }));
+  app.get(/^\/(?!api\/).*/, (req, res) => {
+    res.set('Cache-Control', 'no-cache');
+    res.sendFile(path.join(CLIENT_DIST, 'index.html'));
+  });
+}
 
 // Testler uygulamayı port açmadan kullanır
 if (require.main === module) {

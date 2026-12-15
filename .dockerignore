@@ -1,0 +1,14 @@
+# Anahtarlar ve yerel veriler imaja girmez
+**/.env
+**/.env.*
+!env.example
+**/node_modules
+**/data
+client/dist
+client/.parcel-cache
+.git
+.github
+.claude
+.playwright-mcp
+docs
+*.log

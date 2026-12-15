@@ -7,7 +7,8 @@ const fs = require('fs-extra');
 const path = require('path');
 const { ProviderError } = require('./geo');
 
-const USAGE_FILE = process.env.GOOGLE_USAGE_FILE || path.join(__dirname, '..', 'data', 'google-usage.json');
+const USAGE_FILE =
+  process.env.GOOGLE_USAGE_FILE || path.join(process.env.DATA_DIR || path.join(__dirname, '..', 'data'), 'google-usage.json');
 
 const isOff = (raw) => ['off', 'kapali', 'kapalı', 'false', '0'].includes(String(raw ?? '').trim().toLowerCase());
 
