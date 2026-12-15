@@ -104,6 +104,8 @@ const GEOAPIFY_CATEGORIES = {
   restaurant: 'catering.restaurant',
   bar: 'catering.bar,catering.pub',
   museum: 'entertainment.museum',
+  cinema: 'entertainment.cinema',
+  theater: 'entertainment.culture.theatre',
   patisserie:
     'commercial.food_and_drink.bakery,commercial.food_and_drink.confectionery,catering.cafe.dessert,catering.cafe.cake',
   scenic: 'tourism.attraction.viewpoint,leisure.park',
@@ -146,6 +148,8 @@ const OVERPASS_FILTERS = {
   restaurant: ['["amenity"="restaurant"]["name"]'],
   bar: ['["amenity"~"^(bar|pub)$"]["name"]'],
   museum: ['["tourism"~"^(museum|gallery)$"]["name"]'],
+  cinema: ['["amenity"="cinema"]["name"]'],
+  theater: ['["amenity"="theatre"]["name"]'],
   patisserie: ['["shop"~"^(pastry|bakery|confectionery)$"]["name"]', '["cuisine"~"dessert|cake|baklava"]["name"]'],
   scenic: ['["tourism"="viewpoint"]', '["leisure"="park"]["name"]'],
   romantic: ['["amenity"~"^(restaurant|cafe|bar)$"]["name"]'],

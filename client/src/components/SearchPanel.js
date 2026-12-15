@@ -6,6 +6,8 @@ export const CATEGORIES = [
   { value: "bar", label: "Bar", noun: "bar" },
   { value: "patisserie", label: "Pastane", noun: "pastane" },
   { value: "museum", label: "Müze", noun: "müze" },
+  { value: "cinema", label: "Sinema", noun: "sinema" },
+  { value: "theater", label: "Tiyatro", noun: "tiyatro ve sahne" },
   { value: "scenic", label: "Manzara", noun: "manzaralı mekân" },
   { value: "romantic", label: "Romantik", noun: "romantik mekân" },
 ];

@@ -8,6 +8,8 @@ export const STAY_MINUTES = {
   bar: 90,
   patisserie: 30,
   museum: 75,
+  cinema: 150, // film ve reklamlar
+  theater: 150, // oyun ve ara
   scenic: 30,
   romantic: 75,
 };

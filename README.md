@@ -1,12 +1,13 @@
 # DateFinder
 
-Bir semt yaz, çevresindeki kafe, restoran, bar, müze ve manzara noktalarını bul, sürükle-bırak ile akşamın rotasını kur.
+Bir semt yaz, çevresindeki kafe, restoran, bar, müze, sinema, tiyatro ve manzara noktalarını bul, sürükle-bırak ile akşamın rotasını kur.
 
 ![DateFinder masaüstü görünümü: Karaköy'deki kafeler ve üç duraklı bir akşam rotası](docs/ekran-masaustu.png)
 
 ## Neler yapabiliyor
 
-- **Mekân arama:** Semt adıyla arama; kafe, restoran, bar, pastane, müze, manzara ve romantik kategorileri.
+- **Mekân arama:** Semt adıyla arama; kafe, restoran, bar, pastane, müze, sinema, tiyatro, manzara ve romantik kategorileri.
+- **Kategori temaları:** Her kategorinin kendi renkleri ve başlık yazı tipi var (Türk kahvesi, meyhane sofrası, Yeşilçam salonu, kadife perde…); kategori seçilince sayfa ona bürünür. Rotadaki her durak kendi kategorisinin renginde. Temalar `client/src/themes.js` içinde; testler her temada yazıların okunabilir olduğunu kontrol eder.
 - **İki veri kaynağı:** Puan ve yorumlar için Google, ücretsiz kullanım için OpenStreetMap. Kaynak arayüzden seçilir; Google hata verirse tek tıkla OpenStreetMap ile aranabilir.
 - **Rezervasyon ve menü:** Google mekânlarında yorum özeti açılınca rezervasyon alıp almadığı, neler servis ettiği (akşam yemeği, şarap, vejetaryen seçenek…), kısa tanıtım ve menüyle iletişim bilgilerinin bulunduğu Google Maps sayfası görünür; bunlar yorumlarla aynı istekte gelir, ek ücret ya da hak harcamaz. OpenStreetMap mekânlarında girilmişse mutfak türü, rezervasyon durumu, menü linki, web sitesi ve telefon görünür. Menünün kendisi hiçbir kaynakta yok.
 - **Akşamın rotası:** Mekânları rotaya ekle, sürükleyerek sırala, not al, kaydet ve tek tıkla Google Maps'te yol tarifi olarak aç. Kayıtlı rotalar tekrar açılabilir.

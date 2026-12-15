@@ -24,15 +24,15 @@ export default function Backdrop() {
   return (
     <div aria-hidden="true" className="backdrop pointer-events-none fixed inset-0 lg:right-[26rem] z-0 overflow-hidden">
       <svg viewBox="0 0 1000 700" preserveAspectRatio="xMidYMid slice" className="w-full h-full">
-        <g fill="none" stroke="#C2253F" strokeWidth="1.6" strokeLinecap="round" className="backdrop-routes">
+        <g fill="none" style={{ stroke: "rgb(var(--c-nar))" }} strokeWidth="1.6" strokeLinecap="round" className="backdrop-routes">
           {ROUTES.map((d, i) => (
             <path key={i} d={d} strokeDasharray="2 12" className="backdrop-route" style={{ animationDelay: `${-i * 17}s` }} />
           ))}
         </g>
         {LAMPS.map((l, i) => (
           <g key={i} className="backdrop-lamp" style={{ animationDelay: `${l.delay}s` }}>
-            <circle cx={l.x} cy={l.y} r="16" fill="#F0B04A" opacity="0.35" />
-            <circle cx={l.x} cy={l.y} r="3.5" fill="#F0B04A" />
+            <circle cx={l.x} cy={l.y} r="16" style={{ fill: "rgb(var(--c-lamp))" }} opacity="0.35" />
+            <circle cx={l.x} cy={l.y} r="3.5" style={{ fill: "rgb(var(--c-lamp))" }} />
           </g>
         ))}
       </svg>

@@ -8,7 +8,7 @@ const MAX_STOPS = 25;
 const text = (v, max) => (typeof v === "string" ? v.slice(0, max) : "");
 const num = (v, min, max) => (Number.isFinite(v) && v >= min && v <= max ? v : null);
 const MODES = ["walk", "transit", "drive"];
-const CATEGORIES = ["cafe", "restaurant", "bar", "patisserie", "museum", "scenic", "romantic"];
+const CATEGORIES = ["cafe", "restaurant", "bar", "patisserie", "museum", "cinema", "theater", "scenic", "romantic"];
 
 function packStop(s) {
   const loc = s.geometry?.location || {};

@@ -7,17 +7,21 @@ import "leaflet/dist/leaflet.css";
 const TILES = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 const ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> katkıcıları';
 
-// Yol çizgileri: yürüyüş fener sarısı kesikli, toplu taşıma boğaz mavisi, araba nar kırmızısı
+// Yol çizgileri: yürüyüş temanın vurgu renginde kesikli (rengi index.html'deki .route-line-walk verir),
+// toplu taşıma boğaz mavisi, araba nar kırmızısı
 const LINE_STYLE = {
-  walk: { color: "#F0B04A", weight: 3, dashArray: "2 7", lineCap: "round" },
+  walk: { color: "#F0B04A", weight: 3, dashArray: "2 7", lineCap: "round", className: "route-line-walk" },
   transit: { color: "#5FB3C2", weight: 4 },
   drive: { color: "#E0566E", weight: 4 },
 };
 
-function numberIcon(n) {
+const HEX = /^#[0-9A-Fa-f]{6}$/;
+
+function numberIcon(n, color) {
+  const style = HEX.test(color || "") ? ` style="background:${color}"` : "";
   return L.divIcon({
     className: "",
-    html: `<span class="route-map-stop">${n}</span>`,
+    html: `<span class="route-map-stop"${style}>${n}</span>`,
     iconSize: [26, 26],
     iconAnchor: [13, 13],
   });
@@ -69,7 +73,7 @@ export default function RouteMap({ points, legs }) {
     let n = 0;
     points.forEach((p) => {
       const marker = L.marker([p.lat, p.lng], {
-        icon: p.start ? START_ICON : numberIcon(++n),
+        icon: p.start ? START_ICON : numberIcon(++n, p.color),
         title: p.label,
         keyboard: false,
       });

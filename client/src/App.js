@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from "react";
 import { MotionConfig } from "framer-motion";
 import * as api from "./api.js";
 import { readShareHash } from "./shareRoute";
+import { applyTheme } from "./themes";
 import SearchPanel, { CATEGORIES } from "./components/SearchPanel.js";
 import PlaceCard from "./components/PlaceCard.js";
 import RoutePanel from "./components/RoutePanel.js";
@@ -254,6 +255,11 @@ export default function App() {
       setSaving(false);
     }
   }
+
+  // Sayfa seçili kategorinin temasına bürünür (renkler ve başlık yazı tipi)
+  useEffect(() => {
+    applyTheme(filters.category);
+  }, [filters.category]);
 
   // Mobilde "Rotaya git" düğmesi, rota paneli zaten ekrandayken gizlenir (alttaki düğmeleri örtmesin)
   const [routeInView, setRouteInView] = useState(false);

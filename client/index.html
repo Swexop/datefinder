@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>DateFinder</title>
     <meta name="description" content="Bir semt seç, akşamın rotasını kur: mekânlar, saatler, ulaşım ve harita." />
-    <meta name="theme-color" content="#2B1630" />
+    <meta name="theme-color" content="#2E1E16" />
     <link rel="icon" href="./static/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./static/apple-touch-icon.png" />
     <link rel="manifest" href="./static/manifest.webmanifest" crossorigin="use-credentials" />
@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Yeseva+One&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Yeseva+One&family=Fraunces&display=swap"
       rel="stylesheet"
     />
     <script src="https://cdn.tailwindcss.com"></script>
@@ -21,17 +21,18 @@
       tailwind.config = {
         theme: {
           extend: {
+            // Renkler seçili kategorinin temasından gelir (src/themes.js), aşağıdaki :root varsayılanı Kafe
             colors: {
-              paper: "#F5F1F3", // pembe-gri kâğıt
-              ink: "#2B1630", // mürdüm
-              dusk: "#3D2445", // panelde ikincil yüzey
-              nar: { DEFAULT: "#C2253F", dark: "#9E1B32" },
-              bogaz: "#1F5F6B",
-              lamp: "#F0B04A", // fener sarısı
-              mist: "#DDD3DC",
+              paper: "rgb(var(--c-paper) / <alpha-value>)", // sayfa zemini
+              ink: "rgb(var(--c-ink) / <alpha-value>)", // rota paneli, koyu yazı
+              dusk: "rgb(var(--c-dusk) / <alpha-value>)", // panelde ikincil yüzey
+              nar: { DEFAULT: "rgb(var(--c-nar) / <alpha-value>)", dark: "rgb(var(--c-nar-dark) / <alpha-value>)" },
+              bogaz: "rgb(var(--c-bogaz) / <alpha-value>)",
+              lamp: "rgb(var(--c-lamp) / <alpha-value>)", // koyu zeminde vurgu
+              mist: "rgb(var(--c-mist) / <alpha-value>)",
             },
             fontFamily: {
-              display: ['"Yeseva One"', "Georgia", "serif"],
+              display: ["var(--font-display)", "Georgia", "serif"],
               sans: ["Figtree", "system-ui", "sans-serif"],
             },
           },
@@ -39,12 +40,30 @@
       };
     </script>
     <style>
+      :root {
+        --c-paper: 244 238 230;
+        --c-ink: 46 30 22;
+        --c-dusk: 70 50 42;
+        --c-nar: 164 83 43;
+        --c-nar-dark: 132 64 31;
+        --c-bogaz: 63 107 94;
+        --c-lamp: 232 184 107;
+        --c-mist: 224 212 198;
+        --font-display: "Fraunces";
+      }
+      /* Kategori değişince renkler yumuşakça geçsin */
+      body,
+      main,
+      aside,
+      header {
+        transition: background-color 0.5s ease, color 0.5s ease;
+      }
       :focus-visible {
-        outline: 2px solid #c2253f;
+        outline: 2px solid rgb(var(--c-nar));
         outline-offset: 2px;
       }
       .on-ink :focus-visible {
-        outline-color: #f0b04a;
+        outline-color: rgb(var(--c-lamp));
       }
       /* Rota durakları arasındaki fener çizgisi: durak satırından aşağı, yürüyüş satırı boyunca */
       .route-thread .stop-row,
@@ -56,7 +75,7 @@
         content: "";
         position: absolute;
         left: 15px;
-        border-left: 2px dashed #f0b04a;
+        border-left: 2px dashed rgb(var(--c-lamp));
         opacity: 0.7;
       }
       .route-thread > li:not(:last-child) > .stop-row::after {
@@ -69,19 +88,22 @@
       }
       /* Rota haritası: zaman çizelgesindeki numaralı duraklarla aynı işaretler */
       .route-map {
-        background: #3D2445;
+        background: rgb(var(--c-dusk));
       }
       /* Açık renkli OSM karolarını panelin koyu rengine yaklaştırır */
       .route-map .leaflet-tile-pane {
         filter: invert(1) hue-rotate(200deg) brightness(0.8) contrast(0.85) saturate(0.5);
       }
       .route-map .leaflet-control-attribution {
-        background: rgba(43, 22, 48, 0.75);
-        color: rgba(245, 241, 243, 0.6);
+        background: rgb(var(--c-ink) / 0.75);
+        color: rgb(var(--c-paper) / 0.6);
         font-size: 10px;
       }
       .route-map .leaflet-control-attribution a {
-        color: rgba(245, 241, 243, 0.8);
+        color: rgb(var(--c-paper) / 0.8);
+      }
+      .route-map .route-line-walk {
+        stroke: rgb(var(--c-lamp));
       }
       .route-map-stop {
         display: grid;
@@ -89,18 +111,18 @@
         width: 26px;
         height: 26px;
         border-radius: 9999px;
-        background: #C2253F;
+        background: rgb(var(--c-nar));
         color: #fff;
         font: 700 12px/1 Figtree, sans-serif;
-        box-shadow: 0 0 0 2px #2B1630;
+        box-shadow: 0 0 0 2px rgb(var(--c-ink));
       }
       .route-map-start {
         display: block;
         width: 16px;
         height: 16px;
         border-radius: 9999px;
-        background: #F0B04A;
-        box-shadow: 0 0 0 3px rgba(240, 176, 74, 0.3), 0 0 0 5px #2B1630;
+        background: rgb(var(--c-lamp));
+        box-shadow: 0 0 0 3px rgb(var(--c-lamp) / 0.3), 0 0 0 5px rgb(var(--c-ink));
       }
       /* Arka plan: soldaki metin alanında görünmez, sağa doğru belirir */
       .backdrop {

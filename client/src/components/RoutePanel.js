@@ -16,6 +16,12 @@ import useLegs from "../useLegs";
 import LegRow from "./LegRow";
 import ShareRoute from "./ShareRoute";
 import useWeather, { isOutdoor } from "../useWeather";
+import { THEMES } from "../themes";
+import { CATEGORIES } from "./SearchPanel";
+
+// Durak rozeti, durağın kategorisinin temasındaki vurgu rengini taşır; kategorisi yoksa sayfanınkini
+const stopColor = (stop) => THEMES[stop.category]?.colors.nar || null;
+const categoryLabel = (stop) => CATEGORIES.find((c) => c.value === stop.category)?.label || "";
 
 // Harita kütüphanesi sadece rotada durak varken yüklenir
 const RouteMap = lazy(() => import("./RouteMap"));
@@ -195,7 +201,7 @@ export default function RoutePanel({
     route.forEach((stop, i) => {
       const p = pointOf(stop);
       if (!p) return;
-      pts.push({ ...p, label: stop.name });
+      pts.push({ ...p, label: stop.name, color: stopColor(stop) });
       // İlk durağa giden yol sadece başlangıç varken çizilir
       lg.push(i === 0 && !startPoint ? null : legs[i] ? { mode: legs[i].mode, path: legs[i].data?.path || null } : null);
     });
@@ -291,6 +297,8 @@ export default function RoutePanel({
               <div className="stop-row flex items-start gap-3">
               <span
                 className="relative z-10 shrink-0 w-8 h-8 rounded-full bg-nar text-white text-sm font-bold grid place-items-center"
+                style={stopColor(stop) ? { background: stopColor(stop) } : undefined}
+                title={categoryLabel(stop)}
                 aria-hidden="true"
               >
                 {i + 1}

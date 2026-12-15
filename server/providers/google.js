@@ -15,6 +15,8 @@ const CATEGORY_QUERY = {
   restaurant: { types: ['restaurant'] },
   bar: { types: ['bar', 'wine_bar', 'pub'] },
   museum: { types: ['museum', 'art_gallery'] },
+  cinema: { types: ['movie_theater'] },
+  theater: { types: ['performing_arts_theater'] },
   patisserie: { text: 'pastane tatlıcı' },
   scenic: { text: 'manzaralı kafe restoran seyir terası' },
   romantic: { text: 'romantik restoran' },
