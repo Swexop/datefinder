@@ -15,6 +15,7 @@ import { checkStay } from "../openingHours";
 import useLegs from "../useLegs";
 import LegRow from "./LegRow";
 import ShareRoute from "./ShareRoute";
+import useWeather, { isOutdoor } from "../useWeather";
 
 // Harita kütüphanesi sadece rotada durak varken yüklenir
 const RouteMap = lazy(() => import("./RouteMap"));
@@ -118,6 +119,26 @@ function HoursNote({ stop, eveningDate, arrive, leave }) {
   );
 }
 
+// Varış saatindeki hava; açık havadaki duraklarda yağış uyarısı
+function WeatherNote({ stop, weather }) {
+  if (!weather) return null;
+  const rain = weather.rain != null && weather.rain >= 20 ? `, yağış ihtimali %${weather.rain}` : "";
+  return (
+    <>
+      <p className="text-xs text-paper/50">
+        {weather.temp}° {weather.text}
+        {rain}
+      </p>
+      {weather.wet && isOutdoor(stop) && (
+        <p className="mt-0.5 text-xs font-medium text-lamp">
+          <span aria-hidden="true">☂ </span>
+          Açık havada; yağmur bekleniyor, kapalı bir yer düşünebilirsin
+        </p>
+      )}
+    </>
+  );
+}
+
 function mapsQuery(place) {
   return encodeURIComponent(place.name + " " + (place.address || ""));
 }
@@ -184,6 +205,7 @@ export default function RoutePanel({
   // Plan bugün için; buluşma saati çoktan geçtiyse yarın. Saatler o günün gece yarısından sayılır.
   const eveningDate = planDate(parseTime(startTime) ?? 19 * 60);
   eveningDate.setHours(0, 0, 0, 0);
+  const weatherAt = useWeather(route.length ? pointOf(route[0]) : null, eveningDate);
 
   return (
     <section aria-label="Akşamın rotası">
@@ -278,6 +300,7 @@ export default function RoutePanel({
                   {formatTime(t.arrive)} – {formatTime(t.leave)}
                 </p>
                 <HoursNote stop={stop} eveningDate={eveningDate} arrive={t.arrive} leave={t.leave} />
+                <WeatherNote stop={stop} weather={weatherAt(t.arrive)} />
                 <a
                   href={`https://www.google.com/maps/search/?api=1&query=${mapsQuery(stop)}`}
                   target="_blank"

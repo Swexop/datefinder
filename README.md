@@ -13,6 +13,8 @@ Bir semt yaz, çevresindeki kafe, restoran, bar, müze ve manzara noktalarını 
 - **Akşamın saatleri:** Buluşma saatini seç; her durağa varış ve çıkış saati, duraklar arası yürüme süresi ve akşamın ne zaman biteceği hesaplanır. Kalış süreleri mekân türüne göre gelir, durak durak değiştirilebilir.
 - **Rota haritası:** Duraklar ve başlangıç noktası, zaman çizelgesindeki numaralarla haritada görünür; yürüyüş ve araba için gerçek yol çizgisi çizilir. Harita karoları OpenStreetMap'ten gelir (anahtarsız; [kullanım politikası](https://operations.osmfoundation.org/policies/tiles/) yoğun kullanıma izin vermez, yayına alınırsa ücretli bir karo sağlayıcısına geçilmeli).
 - **Vardığında açık mı?** OpenStreetMap'te açılış saati girilmiş duraklar için plan saatleriyle karşılaştırılır: "22:30'a kadar açık", "22:30'da kapanıyor" ya da "Vardığında kapalı olabilir" uyarısı çıkar. Plan bugün için, buluşma saati geçtiyse yarın için hesaplanır. Okunamayan saat biçimlerinde ve Google mekânlarında uyarı gösterilmez.
+- **Hava durumu:** Her durağa varış saatindeki sıcaklık ve yağış ihtimali [Open-Meteo](https://open-meteo.com)'dan gelir (anahtarsız, ticari olmayan kullanımda ücretsiz). Manzara, romantik ve açık oturma alanı olan duraklarda yağış ihtimali %50'yi geçerse uyarı çıkar.
+- **Paylaşma:** Rota, saatler ve ulaşım seçimleri linkin içine yazılır; telefonda sistemin paylaşım menüsü, bilgisayarda kopyala ve WhatsApp seçenekleri. O anki konum linke girmez.
 - **Duraklar arası ulaşım:** her yol için yürüyüş, toplu taşıma ya da araba seçilir; saatler seçilen yola göre kayar. Yürüyüşte gerçek yürüme rotasının süresi, arabada süre ve varış noktasına 500 m içindeki otoparklar, toplu taşımada süre görünür. Google açıksa toplu taşımada hat numaraları, yön, biniş durağı ve kalkış saati; arabada o saatteki trafikle süre de gelir.
 - **Nereden çıkıyorsun?** İsteğe bağlı bir başlangıç adresi yazılırsa ilk durağa yol süresi ve yola çıkış saati tahmin edilir, Google Maps tarifi oradan başlar. Boş bırakılırsa tarif o anki konumdan başlar; çıkış saati için konum izni yalnızca istenirse sorulur ve konum kayda geçmez.
 - **Yorum özeti (Google):** Mekânın Google yorumlarını yapay zekâ ile özetler: sevilenler, şikâyetler ve fiyat değerlendirmesi.
@@ -101,6 +103,7 @@ server/                 Express sunucusu
 | `GET /api/providers`            | Hangi veri kaynaklarının ayarlı olduğu                 |
 | `POST /api/search`              | `{ location, category, source: "google" \| "osm" }`    |
 | `GET /api/analyze-place/:id`    | Google mekânının yorumları ve yapay zekâ özeti         |
+| `GET /api/weather?lat=&lng=&date=` | O günün ve ertesi günün saatlik tahmini (Open-Meteo) |
 | `GET /api/geocode?q=`           | Adresi koordinata çevirir (OpenStreetMap; Google kotası harcanmaz) |
 | `POST /api/leg`                 | `{ from, to, mode: "walk" \| "transit" \| "drive", departAt }`: süre, hatlar, otoparklar |
 | `GET /api/routes`               | Kayıtlı rotalar                                        |

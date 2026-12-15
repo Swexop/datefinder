@@ -19,6 +19,7 @@ const google = require('./providers/google');
 const osm = require('./providers/osm');
 const googleQuota = require('./providers/googleQuota');
 const routing = require('./providers/routing');
+const weather = require('./providers/weather');
 const { rateLimit } = require('express-rate-limit');
 
 const OPENAI_KEY = process.env.OPENAI_KEY;
@@ -118,6 +119,30 @@ app.post('/api/leg', legLimiter, async (req, res) => {
     res.json(await routing.leg({ from, to, mode, departAt: depart }));
   } catch (err) {
     sendError(res, err, 'Ulaşım bilgisi alınamadı.');
+  }
+});
+
+// --- HAVA DURUMU ---
+// GET /api/weather?lat=..&lng=..&date=YYYY-MM-DD  -> { hours: [{ time, temp, rain, code }] }
+const weatherLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Çok fazla istek. Bir dakika sonra tekrar dene.' },
+});
+
+app.get('/api/weather', weatherLimiter, async (req, res) => {
+  const lat = Number(req.query.lat);
+  const lng = Number(req.query.lng);
+  const date = String(req.query.date || '');
+  if (!isPoint({ lat, lng }) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return res.status(400).json({ error: 'lat, lng ve date (YYYY-AA-GG) gerekli' });
+  }
+  try {
+    res.json(await weather.hourly({ lat, lng, date }));
+  } catch (err) {
+    sendError(res, err, 'Hava tahmini alınamadı.');
   }
 });
 

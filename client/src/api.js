@@ -23,6 +23,12 @@ export async function getSavedRoutes() {
   return res.data.routes || [];
 }
 
+// Saatlik hava tahmini: { hours: [{ time: "2026-12-15T21:00", temp, rain, code }] }
+export async function weather({ lat, lng, date }) {
+  const res = await api.get("/api/weather", { params: { lat, lng, date } });
+  return res.data;
+}
+
 // İki nokta arası yol: { mode, minutes, meters, source, steps, parking, note }
 export async function leg({ from, to, mode, departAt }) {
   const res = await api.post("/api/leg", { from, to, mode, departAt });
