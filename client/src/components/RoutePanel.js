@@ -14,6 +14,7 @@ import {
 import { checkStay } from "../openingHours";
 import useLegs from "../useLegs";
 import LegRow from "./LegRow";
+import ShareRoute from "./ShareRoute";
 
 // Harita kütüphanesi sadece rotada durak varken yüklenir
 const RouteMap = lazy(() => import("./RouteMap"));
@@ -337,6 +338,7 @@ export default function RoutePanel({
         >
           Google Maps'te aç
         </button>
+        <ShareRoute route={route} routeName={routeName} start={start} startTime={startTime} timeline={timeline} />
       </div>
 
       <p aria-live="polite" className={`mt-3 text-sm min-h-[1.25rem] ${message?.type === "error" ? "text-lamp" : "text-paper/80"}`}>

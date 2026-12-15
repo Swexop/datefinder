@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { MotionConfig } from "framer-motion";
 import * as api from "./api.js";
+import { readShareHash } from "./shareRoute";
 import SearchPanel, { CATEGORIES } from "./components/SearchPanel.js";
 import PlaceCard from "./components/PlaceCard.js";
 import RoutePanel from "./components/RoutePanel.js";
@@ -253,6 +254,26 @@ export default function App() {
       setSaving(false);
     }
   }
+
+  // Paylaşılan link: .../#rota=... açılınca rota panele yüklenir, link adres çubuğundan silinir
+  useEffect(() => {
+    async function openShared() {
+      const shared = await readShareHash(window.location.hash);
+      if (!shared) return;
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      setRoute(shared.route);
+      setRouteName(shared.routeName || "");
+      setNotes("");
+      setStartTime(shared.startTime || DEFAULT_START_TIME);
+      setStart(shared.start);
+      setStartText(shared.start?.query || "");
+      setStartStatus(null);
+      setRouteMessage({ type: "ok", text: "Paylaşılan rota açıldı. Kaydedersen senin rotaların arasına eklenir." });
+    }
+    openShared();
+    window.addEventListener("hashchange", openShared);
+    return () => window.removeEventListener("hashchange", openShared);
+  }, []);
 
   function loadSavedRoute(saved) {
     setRoute(saved.stops);
