@@ -188,7 +188,7 @@ export default function PlaceCard({ place, isFavorite, inRoute, onToggleFavorite
               </>
             )}
             {place.distance_m != null && <span className="text-ink/70">{formatDistance(place.distance_m)}</span>}
-            {place.opening_hours_text && (
+            {place.opening_hours_text && place.source === "osm" && (
               <span className="text-ink/70" title="OpenStreetMap'teki açılış saatleri">
                 {formatOsmHours(place.opening_hours_text)}
               </span>

@@ -37,7 +37,7 @@ Bir semt yaz, çevresindeki kafe, restoran, bar, müze ve manzara noktalarını 
 
 **OpenStreetMap** aramaları `GEOAPIFY_KEY` varsa [Geoapify](https://www.geoapify.com) üzerinden yapılır (ücretsiz plan: günde 3.000 istek, kart istemez). Anahtar yoksa kamuya açık Nominatim ve Overpass sunucuları kullanılır; bunlar ücretsizdir ama sık sık yoğun olur ya da bazı ağları engeller.
 
-**Google** için Google Cloud projesinde faturalandırma açık olmalı ve Geocoding API ile Places API etkinleştirilmeli; ulaşım bilgisi için Routes API de etkinleştirilmeli. Google her API için aylık ücretsiz kota verir; beklenmedik ücretlere karşı Google Cloud'da **Quotas** sayfasından günlük istek sınırı koymanız önerilir.
+**Google** için Google Cloud projesinde faturalandırma açık olmalı ve Geocoding API ile **Places API (New)** etkinleştirilmeli (eski "Places API" yeni projelerde açılamıyor); ulaşım bilgisi için Routes API de etkinleştirilmeli. Google her API için aylık ücretsiz kota verir; beklenmedik ücretlere karşı Google Cloud'da **Quotas** sayfasından günlük istek sınırı koymanız önerilir.
 
 Uygulamanın kendi günlük sınırı da vardır: varsayılan olarak günde 100 Geocoding, 30 Places ve 100 Routes isteği. Bir arama ikisinden birer, yorum özeti sadece Places'tan bir hak harcar; toplu taşıma ya da araba için hesaplanan her yol bir Routes hakkı harcar (aynı yol 10 dakika önbellekte kalır). Routes sınırı dolarsa ya da Google ulaşım isteğini reddederse süreler ücretsiz kaynaktan gelir. Sınır dolunca uygulama Google'a istek atmaz ve OpenStreetMap ile aramayı önerir; kalan hak arayüzde Google seçeneğinin altında görünür. Sayaç `server/data/google-usage.json` dosyasında tutulur ve Google'ın kotalarıyla aynı anda, Pasifik saatiyle gece yarısı sıfırlanır.
 
@@ -70,7 +70,7 @@ Sadece ücretsiz OpenStreetMap ile denemek için `.env` dosyasına bir `GEOAPIFY
 | Değişken         | Gerekli mi | Açıklama                                                               |
 | ---------------- | ---------- | ---------------------------------------------------------------------- |
 | `GEOAPIFY_KEY`   | Önerilir   | OpenStreetMap aramaları için. [Ücretsiz anahtar al](https://myprojects.geoapify.com) |
-| `GOOGLE_API_KEY` | Hayır      | Google kaynağı için (Geocoding API + Places API)                       |
+| `GOOGLE_API_KEY` | Hayır      | Google kaynağı için (Geocoding API + Places API (New))                 |
 | `OPENAI_KEY`     | Hayır      | Google yorumlarının yapay zekâ özeti için                              |
 | `GOOGLE_DAILY_LIMIT`         | Hayır | `off` yazılırsa uygulamanın günlük Google sınırı kapanır  |
 | `GOOGLE_DAILY_LIMIT_GEOCODE` | Hayır | Uygulamanın günlük Geocoding sınırı, varsayılan `100`, `off` kapatır |

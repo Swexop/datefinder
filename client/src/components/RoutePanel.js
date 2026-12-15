@@ -91,11 +91,11 @@ function StayControl({ stop, stay, onChange }) {
   );
 }
 
-// Durakta geçirilecek süre boyunca açık mı? Sadece OpenStreetMap saatleri olan mekânlar için.
+// Durakta geçirilecek süre boyunca açık mı? Açılış saatleri bilinen (OpenStreetMap ya da Google) mekânlar için.
 function HoursNote({ stop, eveningDate, arrive, leave }) {
   const check = stop.opening_hours_text ? checkStay(stop.opening_hours_text, eveningDate, arrive, leave) : null;
   if (!check) return null;
-  const title = `OpenStreetMap'teki açılış saatleri: ${stop.opening_hours_text}`;
+  const title = `${stop.source === "osm" ? "OpenStreetMap'teki" : "Google'daki"} açılış saatleri: ${stop.opening_hours_text}`;
   if (check.status === "open") {
     return (
       <p className="text-xs text-paper/50" title={title}>
