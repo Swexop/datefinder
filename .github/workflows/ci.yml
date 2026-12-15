@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+
+      - name: Sunucu testleri
+        working-directory: server
+        run: |
+          npm ci
+          npm test
+
+      - name: İstemci testleri ve derleme
+        working-directory: client
+        run: |
+          npm ci
+          npm test
+          npx parcel build index.html --no-source-maps

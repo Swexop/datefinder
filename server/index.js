@@ -307,5 +307,10 @@ app.get('/api/analyze-place/:placeId', async (req, res) => {
   }
 });
 
-const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => console.log('Server listening on http://localhost:' + PORT));
+// Testler uygulamayı port açmadan kullanır
+if (require.main === module) {
+  const PORT = process.env.PORT || 4000;
+  app.listen(PORT, () => console.log('Server listening on http://localhost:' + PORT));
+}
+
+module.exports = app;

@@ -297,4 +297,4 @@ async function leg({ from, to, mode, departAt }) {
   });
 }
 
-module.exports = { leg, MODES };
+module.exports = { leg, MODES, decodePolyline, thinPath };

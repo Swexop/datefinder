@@ -81,19 +81,33 @@ Sadece ücretsiz OpenStreetMap ile denemek için `.env` dosyasına bir `GEOAPIFY
 
 İstemci farklı bir sunucu adresi kullanacaksa: `API_URL=http://... npm start`.
 
+### Testler
+
+```bash
+cd server && npm test   # sağlayıcı dönüşümleri ve uç doğrulamaları; dış servislere istek atmaz
+cd client && npm test   # açılış saatleri, akşam planı, paylaşım linki
+```
+
+GitHub'a her gönderimde ve her pull request'te aynı testler Node 22 ve 24 ile çalışır, istemci de derlenir (`.github/workflows/ci.yml`).
+
 ## Proje yapısı
 
 ```
 client/                 React 18 + Parcel arayüzü
   src/App.js            Uygulama durumu ve sayfa düzeni
   src/api.js            Sunucu istekleri
-  src/components/       Arama paneli, mekân kartı, rota paneli, kayıtlar
+  src/components/       Arama paneli, mekân kartı, rota paneli, harita, kayıtlar
+  src/openingHours.js   Açılış saatleri ve "vardığında açık mı"
+  src/shareRoute.js     Paylaşım linki
+  test/                 İstemci testleri (node:test)
 server/                 Express sunucusu
   index.js              API uçları
-  providers/google.js   Google Geocoding + Places
+  providers/google.js   Google Geocoding + Places API (New)
+  providers/weather.js  Hava tahmini (Open-Meteo)
   providers/osm.js      Geoapify / Nominatim + Overpass
   providers/routing.js  Duraklar arası ulaşım (Google Routes, Geoapify)
   data/routes.json      Kayıtlı rotalar (çalışırken oluşur, git'e girmez)
+  test/                 Sunucu testleri (node:test)
 ```
 
 ### API uçları
